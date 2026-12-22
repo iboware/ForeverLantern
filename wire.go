@@ -43,13 +43,94 @@ func unpack(img []byte, w, h int) []byte {
 	}
 	return out
 }
+
+// FLN2 uses the known header as a color reference on each display. The
+// relative levels survive gamma changes. Never guess a missing bit.
+type palette [3]int
+
+func cardPalette(img []byte, stride int) (palette, bool) {
+	var threshold palette
+	if stride < 22 || len(img) < stride*2*4 {
+		return threshold, false
+	}
+	const magic = "FLN2"
+	for channel := range 3 {
+		low, high, maxLow, minHigh := 256, -1, -1, 256
+		for bit := channel; bit < 32; bit += 3 {
+			i := 4*(stride+2*(bit/3)+1) + 2 - channel
+			v := int(img[i])
+			if magic[bit/8]&(128>>(bit%8)) == 0 {
+				low = min(low, v)
+				maxLow = max(maxLow, v)
+			} else {
+				high = max(high, v)
+				minHigh = min(minHigh, v)
+			}
+		}
+		if minHigh-maxLow < 3 || high-low > 52 || high > 180 || maxLow-low > 8 || high-minHigh > 8 {
+			return threshold, false
+		}
+		threshold[channel] = (maxLow + minHigh) / 2
+	}
+	return threshold, true
+}
+
+func cardBytes(img []byte, stride, y, columns int, levels palette) []byte {
+	out := make([]byte, columns*3/8)
+	for bit := 0; bit < len(out)*8; bit++ {
+		c := bit % 3
+		i := 4*(y*stride+2*(bit/3)+1) + 2 - c
+		if int(img[i]) > levels[c] {
+			out[bit/8] |= 128 >> (bit % 8)
+		}
+	}
+	return out
+}
+
+func cardData(img []byte) []byte {
+	if len(img) < width*height*4 {
+		return nil
+	}
+	levels, ok := cardPalette(img, width)
+	if !ok {
+		return nil
+	}
+	b := cardBytes(img, width, 1, 120, levels)
+	if string(b[:4]) != "FLN2" {
+		return nil
+	}
+	size := 11 + int(binary.BigEndian.Uint16(b[5:7]))
+	if size > 1131 {
+		return nil
+	}
+	rows := 2 * max(4, (size+89)/90)
+	for row := 1; row < rows && len(b) < size; row++ {
+		y := row*2 + 1
+		if row >= rows/2 {
+			y += 24
+		}
+		b = append(b, cardBytes(img, width, y, 120, levels)...)
+	}
+	return b
+}
+
 func hasMarker(img []byte) bool {
+	if levels, ok := cardPalette(img, 36); ok {
+		return string(cardBytes(img, 36, 1, 16, levels)[:4]) == "FLN2"
+	}
 	b := unpack(img, 36, 3)
 	return len(b) >= 4 && string(b[:4]) == "FLN1"
 }
 func decode(img []byte) (p packet, ok bool) {
-	b := unpack(img, width, height)
-	if len(b) < 11 || string(b[:4]) != "FLN1" || b[4] == 0 || b[4] > slots {
+	b := cardData(img)
+	if b == nil {
+		// Keep accepting requests from game sessions still using the old UI.
+		b = unpack(img, width, height)
+		if len(b) < 11 || string(b[:4]) != "FLN1" {
+			return
+		}
+	}
+	if len(b) < 11 || b[4] == 0 || b[4] > slots {
 		return
 	}
 	end := 7 + int(binary.BigEndian.Uint16(b[5:7]))

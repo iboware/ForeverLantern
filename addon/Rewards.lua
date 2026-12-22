@@ -50,16 +50,20 @@ local function inspect(info,i,id,optional,cache)
         end
         if current then diff=level-current end
     end
-    -- This is a reward preference, not a class/spec simulation.
+    local points,relevant
     local value=0
     if usable==true then
         value=1+math.min(5,number(quality) or 0)
         if equip then value=value+2 end
-        if diff and diff>0 then value=value+8+math.min(20,diff)*.5
+        points,relevant=L.gearDelta(cache.profile,item,where,equip,cache)
+        if points~=nil then
+            if points>0 and relevant then value=value+12+math.min(100,points)
+            else value=value*.2 end
+        elseif diff and diff>0 then value=value+8+math.min(20,diff)*.5
         elseif diff and diff<=0 then value=value*.4 end
     end
     return {name=name or ("Item #"..item),id=item,quality=quality,usable=usable,
-            count=count,choice=optional,level=level,delta=diff,value=value}
+            count=count,choice=optional,level=level,delta=diff,points=points,value=value}
 end
 function L.rewards(q,xpDB,cache)
     q.xp=number(read(GetQuestLogRewardXP,q.id))
@@ -91,5 +95,6 @@ function L.rewardText(q)
     local b=q.best
     if not b then return xp end
     local hint=b.delta and b.delta>0 and ("+"..b.delta.." ilvl · ") or ""
+    if b.points~=nil then hint=("%+.1f pts · "):format(b.points) end
     return xp.."   /   "..hint..b.name..(b.choice and " (choice)" or "")
 end

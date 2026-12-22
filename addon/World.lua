@@ -50,9 +50,23 @@ local function addDestinations(s,db,h,zoneDB)
         end
     end
 end
+-- Only pair an objective's required item with the NPC on this pin.
+-- Questie rates are percentages, and a missing record is not a zero.
+function L.dropChance(db,data)
+    local objective=data.ObjectiveData
+    if not (db and objective and objective.Type=="item" and type(objective.Id)=="number"
+        and type(data.ObjectiveTargetId)=="number" and data.ObjectiveTargetId>0) then return end
+    local entry=objective.spawnList and objective.spawnList[data.AlreadySpawnedId or data.ObjectiveTargetId]
+    if entry and (entry.Type=="object" or entry.IsObject or
+        (entry.TooltipKey and entry.TooltipKey~="m_"..data.ObjectiveTargetId)) then return end
+    local result=safe(db.GetItemDroprate,objective.Id,data.ObjectiveTargetId)
+    local pct=type(result)=="table" and result[1] or result
+    if type(pct)=="number" and pct>0 and pct<=100 then return pct end
+end
 local function loadPins(s)
     local h,pins,db=module("HBD"),module("HBDPins"),module("QuestieDB")
     if not (h and pins and pins.EnumerateRegisteredWorldMapIcons) then return end
+    s.hbd=h
     local px,py,zone=safe(h.GetPlayerZonePosition,h)
     if px and py and zone then s.x,s.y,s.map=px,py,zone end
     s.wx,s.wy,s.inst=safe(h.GetPlayerWorldPosition,h)
@@ -86,7 +100,7 @@ local function loadPins(s)
                         if not q.offer and db and q.hard==nil then q.hard=safe(db.IsGroupQuest,id) or safe(db.IsDungeonQuest,id) or false end
                         local mi = map~=s.map and safe(C_Map.GetMapInfo,map)
                         q.pins[#q.pins+1]={map=map,x=x,y=y,kind=kind,index=data.ObjectiveIndex,
-                            wx=p.x,wy=p.y,inst=p.instanceID,name=data.Name,zone=mi and mi.name or s.zone}
+                            chance=L.dropChance(db,data),wx=p.x,wy=p.y,inst=p.instanceID,name=data.Name,zone=mi and mi.name or s.zone}
                     end
                 end
             end
@@ -98,6 +112,9 @@ end
 function L.scan()
     local s={quests={},map=C_Map.GetBestMapForUnit("player"),zone=GetRealZoneText() or "",
         level=UnitLevel("player"),class=UnitClass("player"),w=4000,h=2667}
+    local _,_,z=safe(UnitPosition,"player")
+    if type(z)=="number" then s.z=z end
+    s.profile=L.profile(L.db)
     local pos=s.map and safe(C_Map.GetPlayerMapPosition,s.map,"player")
     if pos then s.x,s.y=pos:GetXY() end
     local count,total=Q.GetNumQuestLogEntries()
@@ -117,7 +134,7 @@ function L.scan()
     end
     local ok=pcall(loadPins,s)
     if not ok then s.pinError=true end
-    local xpDB,cache=module("QuestXP"),{}
+    local xpDB,cache=module("QuestXP"),{profile=s.profile}
     for _,q in pairs(s.quests) do
         if not q.offer then
             local hasRewards=pcall(L.rewards,q,xpDB,cache)
@@ -137,6 +154,7 @@ local marker
 function L.navigate(v)
     if marker and TomTom then safe(TomTom.RemoveWaypoint,TomTom,marker) end
     marker=nil
+    if L.providerWaypoint(v) then return true end
     if not (v and v.pin) then return end
     local p=v.pin
     if TomTom and TomTom.AddWaypoint then

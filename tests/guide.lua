@@ -1,10 +1,10 @@
 local L={}
 local function load(name) assert(loadfile("addon/"..name..".lua"))("ForeverLantern",L) end
-load("Rewards")
+load("Spec") load("Travel") load("Rewards")
 load("Route")
 load("Guide")
 load("World")
-load("Link")
+if not os.getenv("LANTERN_GUIDE_ONLY") then load("Link") end
 local function pin(x,kind,i) return {map=2,x=x,y=.50,kind=kind,index=i,zone="Valley"} end
 local s={x=.5,y=.5,map=2,level=10,w=4000,h=2400,quests={
  [1]={id=1,title="First",pins={pin(.6,"do",1),pin(.51,"do",1),pin(.7,"do",2)},
@@ -76,9 +76,9 @@ function methods:GetWidth()return 1280 end
 function methods:GetStringHeight()return 35 end
 function methods:SetText(t)self.text=t end
 function methods:CreateFontString()return obj(self) end
-function methods:CreateTexture()
+function methods:CreateTexture(_,layer)
  local t=obj(self)
- if self.parent==canvas then cells[#cells+1]=t end
+ if self.parent==canvas and layer=="OVERLAY" then cells[#cells+1]=t end
  return t
 end
 function methods:SetColorTexture(r,g,b)self.rgb=string.char(b*255,g*255,r*255,0)end
@@ -101,13 +101,31 @@ display.scripts.OnEvent(display,"QUEST_LOG_UPDATE")
 display.scripts.OnEvent(display,"QUEST_TURNED_IN",987,210)
 assert(L.db.turns==1 and L.db.questXP==210)
 assert(L.db.mode=="Fastest")
+UnitClass=function()return "Priest","PRIEST" end
+SlashCmdList.FOREVERLANTERN("spec 2")
+assert(L.db.tree==2 and L.profile(L.db).name=="Holy")
+SlashCmdList.FOREVERLANTERN("spec auto")
+assert(not L.db.tree and L.profile(L.db).source=="default")
 for _,choice in ipairs({"XP","Items","Balanced","Explore","Solo","Fastest"}) do
     SlashCmdList.FOREVERLANTERN(choice:lower())
     assert(L.db.mode==choice)
     SlashCmdList.FOREVERLANTERN("route")
     SlashCmdList.FOREVERLANTERN("route")
-    assert(not L.active())
+    assert(not L.active or not L.active())
 end
+SlashCmdList.FOREVERLANTERN("test")
+SlashCmdList.FOREVERLANTERN("Where next?")
+assert(not canvas and not L.linkEnabled)
+if not L.send then
+    SlashCmdList.FOREVERLANTERN("link on")
+    assert(not L.linkEnabled and not canvas)
+    print("PASS · standalone guide has no link")
+    return
+end
+L.send("test","")
+assert(not L.active() and not canvas)
+SlashCmdList.FOREVERLANTERN("link on")
+assert(L.linkEnabled and not L.db.linkEnabled)
 local message
 local reply=L.reply
 function L.reply(text)message=text;reply(text)end
@@ -115,8 +133,10 @@ SlashCmdList.FOREVERLANTERN("test")
 assert(L.active() and #cells>72 and canvas.visible)
 local function export(path)
  local f=assert(io.open(path,"wb"))
+ local rows=#cells/120
  for y=0,95 do for x=0,287 do
-  local t=cells[math.floor(y/3)*96+math.floor(x/3)+1]
+  local yy=y<rows and y or y>=rows+24 and y-24
+  local t=x<240 and yy and cells[math.floor(yy/2)*120+math.floor(x/2)+1]
   f:write(t and t.rgb or "\0\0\0\0")
  end end
  f:close()
@@ -134,4 +154,18 @@ SlashCmdList.FOREVERLANTERN("How do I finish this quest? Çığ")
 assert(L.active())
 if arg[1] then export(arg[1]..".ask") end
 L.cancel("cancelled")
+C_AddOns.LoadAddOn=function()return true end
+SlashCmdList.FOREVERLANTERN("test")
+assert(message:match("desktop app") and message:match("Lantern badge"))
+now=8.5;scheduled()
+assert(canvas.visible and L.active())
+now=10.2;scheduled()
+assert(L.active() and message:match("Still waiting"))
+now=13.3;scheduled()
+assert(not L.active() and not canvas.visible and message:match("No desktop reply"))
+L.send(string.rep("x",440),string.rep("y",1100))
+assert(canvas.visible and #cells==3120)
+if arg[1] then export(arg[1]..".max") end
+SlashCmdList.FOREVERLANTERN("link off")
+assert(not L.linkEnabled and not L.active() and not canvas.visible)
 print("PASS · window events, visual request, reply slot, stale-ID rejection and chat")

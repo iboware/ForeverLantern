@@ -173,7 +173,7 @@ func main() {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
-	m := &monitor{dir: autoFolder(a)}
+	m := &monitor{dir: autoFolder(a), paused: true}
 	p := &panel{a, m, random(), cancel}
 	srv := &http.Server{Handler: p, ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 12 * time.Second, WriteTimeout: 40 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 32768}
 	stopped := make(chan bool)

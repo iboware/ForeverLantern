@@ -35,14 +35,37 @@ func TestRoundTrip(t *testing.T) {
 	if !ok || p.Question != "LANTERN_PING" || p.Context != "" || p.Slot != 1 || !hasMarker(append(append(append([]byte{}, b[:144]...), b[1152:1152+144]...), b[2304:2304+144]...)) {
 		t.Fatal("Lua test frame failed")
 	}
-	b[(width*1+220)*4] ^= 255
+	b[(width+105)*4] ^= 255
 	if _, ok = decode(b); ok {
 		t.Fatal("corrupt checksum accepted")
+	}
+	b, _ = os.ReadFile(path + ".max")
+	full, valid := decode(b)
+	if !valid || len(full.Question) != 440 || len(full.Context) < 640 {
+		t.Fatal("maximum size card failed")
 	}
 	b, _ = os.ReadFile(path + ".ask")
 	p, ok = decode(b)
 	if !ok || !strings.Contains(p.Question, "Çığ") || !strings.Contains(p.Context, "Hunter") || p.Slot != 2 {
 		t.Fatal("UTF-8/context lost")
+	}
+	// Distinct per-channel shifts and small quantization differences in a
+	// captured frame must preserve the message. Reject a flat dark background.
+	adjusted := append([]byte(nil), b...)
+	for i, v := range adjusted {
+		if i%4 == 3 {
+			continue
+		}
+		adjusted[i] = byte(24 + (int(v)*3)/2 + i%3 + i%4)
+	}
+	if got, ok := decode(adjusted); !ok || got != p {
+		t.Fatal("calibrated card lost data")
+	}
+	for i := range adjusted {
+		adjusted[i] = 20
+	}
+	if _, ok := decode(adjusted); ok || hasMarker(adjusted[:36*3*4]) {
+		t.Fatal("blank frame detected")
 	}
 	answer := "\\\");error('model ran') --\n|cffff0000ü"
 	file := path + ".lua"

@@ -19,10 +19,14 @@ local function direction(s,p,d)
     return ({"N","NE","E","SE","S","SW","W","NW"})[octant+1]
 end
 -- Portable baseline in seconds. No hidden map distances or guessed transports.
-local function work(v)
+local function work(v,p)
     if v.kind=="turn" then return 6 end
     local o=v.objective or {}
     local left=max(1,(o.numRequired or 1)-(o.numFulfilled or 0))
+    if p and p.chance and p.chance>0 then
+        local kills=left*100/p.chance
+        return kills*14*(v.quest.hard and 1.8 or 1),kills
+    end
     local seconds=({monster=14,item=19,object=9,event=30})[o.type] or 15
     return min(100,left)*seconds*(v.quest.hard and 1.8 or 1)
 end
@@ -31,11 +35,20 @@ local function choices(s,v)
     for _,p in ipairs(v.quest.pins or {}) do
         if p.kind==v.kind and (v.kind=="turn" or p.index==v.index or (not p.index and v.index==1)) then
             local d=yards(s,s,p)
-            if d then out[#out+1]={pin=p,range=d} end
+            local sec,route=L.travelCost(s,s,p)
+            if route and route.blocked then
+                if p==v.pin then v.unreachable=true end
+            elseif not d and not sec then
+                L.requestTrip(s,s,p,12)
+            else
+                local effort,kills=work(v,p)
+                local walk=sec or d/(s.speed or 7)
+                out[#out+1]={pin=p,range=d,seconds=walk,work=effort,kills=kills,priority=walk+effort}
+            end
         end
     end
     table.sort(out,function(a,b)
-        if a.range~=b.range then return a.range<b.range end
+        if a.priority~=b.priority then return a.priority<b.priority end
         if a.pin.x~=b.pin.x then return a.pin.x<b.pin.x end
         return a.pin.y<b.pin.y
     end)
@@ -44,7 +57,7 @@ local function choices(s,v)
     for _,a in ipairs(out) do
         local keep=true
         for _,b in ipairs(unique) do
-            if (yards(s,a.pin,b.pin) or math.huge)<15 then keep=false break end
+            if a.pin.chance==b.pin.chance and (yards(s,a.pin,b.pin) or math.huge)<15 then keep=false break end
         end
         if keep then unique[#unique+1]=a end
         if #unique>=6 then break end
@@ -56,10 +69,11 @@ local function tasks(s,steps,db,now)
     local function add(v)
         v.points=choices(s,v)
         if #v.points==0 then
+            if v.unreachable then v.pin,v.heading,v.dist=nil,nil,nil end
             if not v.forecast then other[#other+1]=v end
             return false
         end
-        v.work=work(v)
+        v.unreachable=nil
         v.parents={}
         jobs[#jobs+1]=v
         return true
@@ -125,7 +139,7 @@ local function exact(jobs,source,leg,weight,lock)
                 done[i]=true
                 local nextMask=mask+2^(i-1)
                 for _,p in ipairs(v.points) do
-                    local cost=remaining*(leg(last,p)+v.work)+solve(nextMask,p,remaining-v.weight)
+                    local cost=remaining*(leg(last,p)+p.work)+solve(nextMask,p,remaining-v.weight)
                     if cost<best.cost then best={cost=cost,i=i,p=p} end
                 end
                 done[i]=nil
@@ -156,7 +170,7 @@ local function improve(jobs,source,leg,weight,lock)
         for i,v in ipairs(jobs) do
             if not done[i] and (pos~=1 or not lock or i==lock) and open(v,done) then
                 for _,p in ipairs(v.points) do
-                    local cost=(leg(last,p)+v.work*.2)/(1+(reward[v.id] or 0)*3)
+                    local cost=(leg(last,p)+p.work*.2)/(1+(reward[v.id] or 0)*3)
                     if cost<best then best,chosen,point=cost,i,p end
                 end
             end
@@ -170,7 +184,7 @@ local function improve(jobs,source,leg,weight,lock)
         local value,ratio,prev=0,weight,source
         for _,idx in ipairs(order) do
             local v=jobs[idx]
-            value=value+ratio*(leg(prev,v.point)+v.work)
+            value=value+ratio*(leg(prev,v.point)+v.point.work)
             ratio=ratio-v.weight
             prev=v.point
         end
@@ -185,7 +199,7 @@ local function improve(jobs,source,leg,weight,lock)
             local after=j<n and jobs[order[j+1]].point
             local cost=math.huge
             for _,p in ipairs(v.points) do
-                local c=ratio*leg(before,p)+(after and (ratio-v.weight)*leg(p,after) or 0)
+                local c=ratio*(leg(before,p)+p.work)+(after and (ratio-v.weight)*leg(p,after) or 0)
                 if c<cost then v.point=p cost=c end
             end
             before,ratio=v.point,ratio-v.weight
@@ -237,6 +251,7 @@ local function improve(jobs,source,leg,weight,lock)
     return order
 end
 function L.route(s,steps,db,now)
+    L.prepareTravel(s)
     local jobs,other=tasks(s,steps,db,now)
     local weight=weights(jobs,db.mode)
     local lock,count=nil,0
@@ -247,27 +262,45 @@ function L.route(s,steps,db,now)
     end
     local cache={}
     local function leg(a,b)
-        if a==source then return b.range/7 end
+        if a==source then return b.seconds end
         local k=a.serial*(count+1)+b.serial
         if not cache[k] then
             local d=yards(s,a.pin,b.pin)
-            cache[k]=d and d/7 or (a.range+b.range)/7
+            local sec,trip=L.travelCost(s,a.pin,b.pin)
+            if trip and trip.blocked then
+                cache[k]=1e8
+            else
+                cache[k]=sec or (d and d/(s.speed or 7)) or (a.seconds+b.seconds)
+            end
         end
         return cache[k]
     end
     local small=#jobs<=8 and count<=14
     local order=(small and exact or improve)(jobs,source,leg,weight,lock)
+    L.queueTravel(s,jobs,order)
     local out,prev,elapsed,total,paid={},source,0,0,0
+    local measured,flights,blocked=0,0,false
     local xp,missing,estimate=0,0,false
     for _,idx in ipairs(order) do
         local v=jobs[idx]
         local p=v.point
         v.pin,v.dist=p.pin,p.range
         v.heading=direction(s,v.pin,v.dist)
-        v.leg=leg(prev,p)*7
-        total=total+v.leg
-        elapsed=elapsed+v.leg/7+v.work
-        v.eta=elapsed
+        v.work,v.kills=p.work,p.kills
+        local travel=leg(prev,p)
+        local _,trip=L.travelCost(s,prev.pin,p.pin)
+        if trip and trip.blocked then
+            blocked=true
+            v.unreachable=true
+        elseif trip and trip.seconds then
+            v.trip=trip
+            measured=measured+1
+            if trip.mode=="Flight" then flights=flights+1 end
+        end
+        v.leg=yards(s,prev.pin,p.pin)
+        total=total+(v.leg or 0)
+        elapsed=elapsed+travel+v.work
+        if not blocked then v.eta=elapsed end
         if v.kind=="turn" then
             paid=paid+1
             if v.quest.xp then xp=xp+v.quest.xp else missing=missing+1 end
@@ -307,6 +340,6 @@ function L.route(s,steps,db,now)
     for _,v in ipairs(other) do
         if v.key==db.focus then table.insert(out,1,v) else out[#out+1]=v end
     end
-    out.summary={yards=total,seconds=elapsed,turns=paid,xp=xp,missing=missing,estimate=estimate,mapped=#jobs,unknown=#other,small=small}
+    out.summary={yards=total,seconds=not blocked and elapsed or nil,measured=measured,flights=flights,turns=paid,xp=xp,missing=missing,estimate=estimate,mapped=#jobs,unknown=#other,small=small}
     return out
 end

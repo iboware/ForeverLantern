@@ -33,6 +33,7 @@ form{margin:0}#picker,.actions{justify-content:flex-start;margin-top:12px}[hidde
 <path d="M36 36L29 48 36 55 43 48Z" fill="#efb351" stroke="none"/><path d="M36 43L33 49 36 53 39 49Z" fill="#fff3c8" stroke="none"/>
 </svg><div><div class="eyebrow">WoW Forever · Field guide</div><h1>Forever Lantern</h1></div>
 <button id="pause">Pause link</button></header>
+<p>The experimental desktop link starts paused. Blizzard has not confirmed permission for reading the game window and updating reply files during play. We recommend using the guide alone.</p>
 <p id="note" role="alert" hidden></p>
 <section><div class="row"><h2>Game link</h2><span class="led" id="state">Checking…</span></div>
 <div id="setup" hidden>
@@ -40,10 +41,10 @@ form{margin:0}#picker,.actions{justify-content:flex-start;margin-top:12px}[hidde
 <form id="install"><input id="folder" name="folder" placeholder="D:\World of Warcraft\_forever_" aria-label="Forever folder" required>
 <button class="cta">Install add-on</button></form></div>
 <div id="ready" hidden><small id="path" class="path"></small>
-<p>In game, use <code>/lantern show</code> for your next step. Try <code>/lantern test</code> for a round trip without sending data to ChatGPT.</p>
+<p>In game, use <code>/lantern show</code> for your next step. The guide works with the link paused.</p>
 <p id="last" aria-live="polite"></p>
 </div>
-<hr><small>Lantern checks a 36 × 3 pixel marker on WoW. While sending, it reads a 288 × 96 patch in the top-left corner. No screenshot is saved or uploaded.</small>
+<hr><small>Lantern checks a 36 × 3 pixel marker on WoW. The small Lantern badge carries your question in its dark border. While sending, the app reads a 288 × 96 area in the top-left corner. No screenshot is saved or uploaded.</small>
 </section>
 <section>
 <div class="row"><h2>Ask about your route</h2><span id="status" class="eyebrow">Optional</span></div>
@@ -57,7 +58,7 @@ form{margin:0}#picker,.actions{justify-content:flex-start;margin-top:12px}[hidde
 <button id="forget" hidden>Use a different account</button>
 <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">Manage usage ↗</a></div>
 </section>
-<footer><span>0.2.0 · Closing this tab keeps the link running.</span><button id="quit">Quit Lantern</button></footer>
+<footer><span>0.3.1 · Closing this tab keeps the link running.</span><button id="quit">Quit Lantern</button></footer>
 </main>
 <script nonce="{{.}}">
 const el=id=>document.getElementById(id)
@@ -87,6 +88,7 @@ async function status(){
 }
 async function act(path,values){
  if(busy)return
+ if(path==='pause' && el('pause').textContent==='Resume link' && !confirm('Start reading the WoW marker and allow updates to reply files? Blizzard approval is unconfirmed.'))return
  busy=true;note('')
  try{if(path)await post(path,values)
  if(path==='quit'){clearInterval(timer);el('panel').replaceChildren('Lantern stopped. You can close this tab.');return}
