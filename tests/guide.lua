@@ -1,0 +1,137 @@
+local L={}
+local function load(name) assert(loadfile("addon/"..name..".lua"))("ForeverLantern",L) end
+load("Rewards")
+load("Route")
+load("Guide")
+load("World")
+load("Link")
+local function pin(x,kind,i) return {map=2,x=x,y=.50,kind=kind,index=i,zone="Valley"} end
+local s={x=.5,y=.5,map=2,level=10,w=4000,h=2400,quests={
+ [1]={id=1,title="First",pins={pin(.6,"do",1),pin(.51,"do",1),pin(.7,"do",2)},
+ objectives={{text="Wolves 2/4",numRequired=4,numFulfilled=2},{text="Bones 0/1"}}},
+ [2]={id=2,title="Second",ready=true,pins={pin(.75,"turn")}},
+ [3]={id=3,title="Group",offer=true,hard=true,pins={pin(.5,"accept")}},
+ [4]={id=4,title="Offer",offer=true,pins={pin(.52,"accept")}}}}
+local db={mode="Solo",later={}}
+local function plan()return L.plan(s,db,nil,100)end
+local v=plan()
+assert(#v==4 and v[1].id==1 and v[1].heading=="E" and math.abs(v[1].dist-40)<.01)
+db.focus="2/turn/0";assert(plan()[1].id==2)
+db.focus=nil;db.later[v[1].key]=102;assert(plan()[1].id~=1)
+db.later[v[1].key]=99;assert(plan()[1].id==1)
+s.quests[1].objectives[1].finished=true;assert(plan()[1].id==4)
+s.quests[1].ready=true;assert(#plan()==3)
+db.mode="Log only";assert(#plan()==2)
+db.mode="Explore";assert(#plan()==4)
+s.full=true;assert(#plan()==2)
+s.quests[1]=nil;s.quests[2]=nil;assert(#plan()==0)
+L.progress(db,"QUEST_TURNED_IN",4,235,100)
+L.progress(db,"QUEST_TURNED_IN",4,235,100)
+assert(db.turns==1 and db.questXP==235)
+print("PASS · route ranking, skip/restore, lock, objectives, pickup limits, mode and XP")
+
+-- Exercise a full update against a simulated modern WoW log and Questie pins.
+local function val(x) return function()return x end end
+C_Map={GetBestMapForUnit=val(2)}
+local ready=false
+C_QuestLog={GetNumQuestLogEntries=function()return 2,1 end,
+ GetInfo=function(i) if i==1 then return {isHeader=true} end return {questID=7,title="Alpha",level=10} end,
+ ReadyForTurnIn=function()return ready end,
+ GetQuestObjectives=val({{text="Bring hide 0/1",finished=false}})}
+load("World")
+UnitLevel=val(10) UnitClass=val("Priest") GetRealZoneText=val("Test vale")
+UnitXP=val(999) UnitXPMax=val(3000)
+local pins={}
+local function add(id,kind,name,x)
+ pins[{data={Id=id,Type=kind,Name=name,QuestData={name="Beta",level=10},ObjectiveIndex=1,ObjectiveData=kind=="do" and {} or nil}}]={x=x,y=.5,instanceID=1}
+end
+add(7,"do","Wolf",.502) add(7,"complete","Hunter",.504) add(12,"available","Scout",.56)
+Questie={API={isReady=true}}
+local modules={HBD={GetPlayerZonePosition=function()return .5,.5,2 end,GetZoneSize=function()return 4000,3000 end,
+ GetZoneCoordinatesFromWorldInstance=function(_,x,y)return x,y end},
+ HBDPins={EnumerateRegisteredWorldMapIcons=function()return pairs(pins)end}}
+QuestieLoader={ImportModule=function(_,n)return modules[n] end}
+db.mode="Solo";L.db=db
+local scanned=L.scan()
+local path=L.plan(scanned,db,nil,100)
+assert(scanned.linked and #path==2 and path[1].pin.name=="Wolf")
+ready=true;path=L.plan(L.scan(),db,nil,100)
+assert(path[1].kind=="turn" and path[1].pin.name=="Hunter")
+Questie=nil;assert(L.plan(L.scan(),db,nil,100)[1].kind=="turn")
+Questie={API={isReady=true}}
+print("PASS · live-style log, Questie pickup and hand-in, log-only fallback")
+
+local now=3
+local cells,display,canvas,scheduled={},nil,nil,nil
+local methods={}
+local noop=function()end
+local function obj(parent)
+ return setmetatable({parent=parent,scripts={},visible=true},{__index=function(_,k)return methods[k] or noop end})
+end
+function methods:SetScript(k,f) self.scripts[k]=f end
+function methods:Show()self.visible=true end
+function methods:Hide()self.visible=false end
+function methods:IsShown()return self.visible end
+function methods:GetWidth()return 1280 end
+function methods:GetStringHeight()return 35 end
+function methods:SetText(t)self.text=t end
+function methods:CreateFontString()return obj(self) end
+function methods:CreateTexture()
+ local t=obj(self)
+ if self.parent==canvas then cells[#cells+1]=t end
+ return t
+end
+function methods:SetColorTexture(r,g,b)self.rgb=string.char(b*255,g*255,r*255,0)end
+function methods:SetFrameStrata(s) if s=="TOOLTIP" then canvas=self end end
+function CreateFrame(kind,name,p)
+ local f=obj(p)
+ if name=="ForeverLanternWindow" then display=f end
+ return f
+end
+UIParent=obj()
+SlashCmdList={}
+GetTime=function()return now end
+GetServerTime=val(12345678) time=val(120) GetPhysicalScreenSize=val(1280)
+InCombatLockdown=val(false)
+C_Timer={After=function(t,f)f()end,NewTicker=function(t,f) if t==.2 then scheduled=f end return {Cancel=noop} end}
+load("Window")
+display.scripts.OnEvent(display,"PLAYER_LOGIN")
+assert(display:IsShown())
+display.scripts.OnEvent(display,"QUEST_LOG_UPDATE")
+display.scripts.OnEvent(display,"QUEST_TURNED_IN",987,210)
+assert(L.db.turns==1 and L.db.questXP==210)
+assert(L.db.mode=="Fastest")
+for _,choice in ipairs({"XP","Items","Balanced","Explore","Solo","Fastest"}) do
+    SlashCmdList.FOREVERLANTERN(choice:lower())
+    assert(L.db.mode==choice)
+    SlashCmdList.FOREVERLANTERN("route")
+    SlashCmdList.FOREVERLANTERN("route")
+    assert(not L.active())
+end
+local message
+local reply=L.reply
+function L.reply(text)message=text;reply(text)end
+SlashCmdList.FOREVERLANTERN("test")
+assert(L.active() and #cells>72 and canvas.visible)
+local function export(path)
+ local f=assert(io.open(path,"wb"))
+ for y=0,95 do for x=0,287 do
+  local t=cells[math.floor(y/3)*96+math.floor(x/3)+1]
+  f:write(t and t.rgb or "\0\0\0\0")
+ end end
+ f:close()
+end
+if arg[1] then export(arg[1]) end
+ForeverLanternReceive("stale","ignore");assert(L.active())
+C_AddOns={LoadAddOn=function(name)
+ assert(name=="ForeverLantern_R001")
+ if arg[2] then dofile(arg[2]) else ForeverLanternReceive("12345678-3000-1","Connected. |c") end
+ return true
+end}
+now=7.1;scheduled()
+assert(not L.active() and message:match("^Connected%."))
+SlashCmdList.FOREVERLANTERN("How do I finish this quest? Çığ")
+assert(L.active())
+if arg[1] then export(arg[1]..".ask") end
+L.cancel("cancelled")
+print("PASS · window events, visual request, reply slot, stale-ID rejection and chat")

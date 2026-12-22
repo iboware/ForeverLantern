@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Forever Lantern
+GenericName=WoW Forever companion
+Comment=Connect your in-game guide to ChatGPT
+Exec=forever-lantern
+Icon=forever-lantern
+Terminal=false
+Categories=Game;RolePlaying;
+Keywords=WoW;Forever;Lantern;Quest;Guide;ChatGPT;

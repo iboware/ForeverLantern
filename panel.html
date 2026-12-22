@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Forever Lantern · Companion</title>
+<style>
+*{box-sizing:border-box}html{background:#091519;color:#f5f0df;font:15px/1.5 system-ui,sans-serif}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 70% 0%,#16383a 0,transparent 58%)}
+main{width:min(94%,760px);margin:auto;padding:5vh 0}
+header,footer,.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{margin-bottom:26px}header div{flex:1}
+h1,h2,p{margin:0}h1{font:normal clamp(27px,5vw,39px) Georgia,serif;letter-spacing:-.7px}h2{font-size:19px;font-weight:580}
+.eyebrow{font-size:11px;font-weight:650;letter-spacing:2.9px;color:#edc27a;text-transform:uppercase;margin-bottom:4px}
+p,small,footer{color:#b4c6c6}p{margin-top:7px;max-width:60ch}
+section{padding:24px 26px;background:#102328ee;border:1px solid #2d494b;border-radius:15px;margin-bottom:16px}
+.row{justify-content:space-between}button,input,select{font:inherit;border:1px solid #406062;border-radius:8px;color:inherit;background:#182f33;padding:8px 14px}
+button{cursor:pointer;font-size:14px;font-weight:550}button:hover,select:hover{border-color:#d4be87}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #f8c56d}
+.cta{background:#f1c47b;color:#1c211f;border-color:#f1c47b}.cta:hover{background:#ffd999}input{width:100%;margin:12px 0;background:#091619}
+.led{font-size:13px;border:1px solid #467674;border-radius:28px;padding:5px 13px;color:#9be0ca;display:flex;align-items:center;gap:8px}
+.led:before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%}
+code{font:14px/1.5 monospace;padding:3px 6px;background:#07171b;color:#f1ca8c;border-radius:4px;overflow-wrap:anywhere}
+.path{display:block;color:#9ababa;overflow-wrap:anywhere;margin:12px 0 15px}
+hr{border:none;border-top:1px solid #294345;margin:19px 0}
+a{color:#90dbcc;text-underline-offset:3px}footer{justify-content:space-between;font-size:13px;padding:0 6px}
+#note{color:#ffc99e;white-space:pre-wrap;margin:0 0 16px}
+#last{color:#a1e2d3;font-size:13px}#model{max-width:100%}#panel{min-width:0}
+form{margin:0}#picker,.actions{justify-content:flex-start;margin-top:12px}[hidden]{display:none!important}
+@media(max-width:540px){section{padding:20px}main{padding-top:22px}header svg{width:50px}header{gap:9px}}
+</style></head>
+<body><main id="panel">
+<header>
+<svg width="66" height="74" viewBox="0 0 72 80" fill="none" stroke="#f4cb82" stroke-width="2.1" stroke-linejoin="round" aria-hidden="true">
+<path d="M36 3L69 40 36 77 3 40Z" stroke="#547979" stroke-width="1"/><path d="M36 8V2M36 78V72M3 40H10M62 40H69"/>
+<circle cx="36" cy="18" r="5"/><path d="M19 32L36 21 53 32ZM23 33L26 57H46L49 33M22 61H50"/>
+<path d="M36 36L29 48 36 55 43 48Z" fill="#efb351" stroke="none"/><path d="M36 43L33 49 36 53 39 49Z" fill="#fff3c8" stroke="none"/>
+</svg><div><div class="eyebrow">WoW Forever · Field guide</div><h1>Forever Lantern</h1></div>
+<button id="pause">Pause link</button></header>
+<p id="note" role="alert" hidden></p>
+<section><div class="row"><h2>Game link</h2><span class="led" id="state">Checking…</span></div>
+<div id="setup" hidden>
+<p>Close WoW. Paste the full path to its <code>_forever_</code> folder. This adds only Lantern and its 96 reply modules.</p>
+<form id="install"><input id="folder" name="folder" placeholder="D:\World of Warcraft\_forever_" aria-label="Forever folder" required>
+<button class="cta">Install add-on</button></form></div>
+<div id="ready" hidden><small id="path" class="path"></small>
+<p>In game, use <code>/lantern show</code> for your next step. Try <code>/lantern test</code> for a round trip without sending data to ChatGPT.</p>
+<p id="last" aria-live="polite"></p>
+</div>
+<hr><small>Lantern checks a 36 × 3 pixel marker on WoW. While sending, it reads a 288 × 96 patch in the top-left corner. No screenshot is saved or uploaded.</small>
+</section>
+<section>
+<div class="row"><h2>Ask about your route</h2><span id="status" class="eyebrow">Optional</span></div>
+<p>Your guide works offline. When you ask, Lantern sends your question, level, class, zone and up to three steps to ChatGPT. Eligible requests use your plan allowance or available credits.</p>
+<div id="connected" hidden>
+<div class="row" id="picker"><select id="model" aria-label="ChatGPT model"></select><button id="refresh">Refresh models</button><button id="logout">Disconnect</button></div>
+<p id="memory" hidden>System keyring unavailable. Sign in again after closing Lantern.</p>
+</div>
+<div class="row actions">
+<form id="login" method="POST" action="/login"><input type="hidden" name="key" value="{{.}}"><button class="cta">Continue with ChatGPT</button></form>
+<button id="forget" hidden>Use a different account</button>
+<a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">Manage usage ↗</a></div>
+</section>
+<footer><span>0.2.0 · Closing this tab keeps the link running.</span><button id="quit">Quit Lantern</button></footer>
+</main>
+<script nonce="{{.}}">
+const el=id=>document.getElementById(id)
+const key=el('login').elements.key.value
+let timer, busy=false, previous=''
+function note(text){el('note').textContent=text;el('note').hidden=!text}
+async function post(path,values={}){
+ const r=await fetch('/'+path,{method:'POST',body:new URLSearchParams({key,...values})})
+ if(!r.ok)throw Error(await r.text())
+ return r
+}
+async function status(){
+ const data=await (await post('status')).json()
+ el('state').textContent=data.state||'Checking…';el('last').textContent=data.last
+ el('pause').textContent=data.paused?'Resume link':'Pause link'
+ el('path').textContent=data.folder;el('ready').hidden=!data.folder;el('setup').hidden=!!data.folder
+ el('status').textContent=data.connected?'Using ChatGPT plan':'Optional'
+ el('connected').hidden=!data.connected;el('memory').hidden=!data.session
+ el('forget').hidden=!data.registered||data.connected
+ el('login').querySelector('button').textContent=data.connected?'Reconnect ChatGPT':'Continue with ChatGPT'
+ const opts=data.models||[],sig=JSON.stringify([opts,data.model])
+ if(previous!==sig){
+  previous=sig;el('model').replaceChildren()
+  if(!opts.length)el('model').add(new Option(data.model||'Refresh to choose a model',data.model))
+  for(const m of opts)el('model').add(new Option(m.display_name,m.slug,false,data.model===m.slug))
+ }
+}
+async function act(path,values){
+ if(busy)return
+ busy=true;note('')
+ try{if(path)await post(path,values)
+ if(path==='quit'){clearInterval(timer);el('panel').replaceChildren('Lantern stopped. You can close this tab.');return}
+ await status()
+ }catch(err){note(err.message)}finally{busy=false}
+}
+for(const id of ['pause','quit','logout','forget'])el(id).onclick=()=>act(id)
+el('install').onsubmit=e=>{e.preventDefault();act('install',{folder:el('folder').value})}
+el('refresh').onclick=()=>act('models')
+el('model').onchange=()=>act('model',{model:el('model').value})
+act();timer=setInterval(()=>{if(!busy)status().catch(()=>note('Link stopped. Open Forever Lantern again.'))},2000)
+</script></body></html>

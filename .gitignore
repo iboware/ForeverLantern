@@ -1,0 +1,15 @@
+dist/
+*.syso
+/foreverlantern
+/Lantern.exe
+.env
+.env.*
+*.log
+settings.json
+session.bin
+WTF/
+SavedVariables/
+*.zip
+*.exe
+*.lua.bak
+/testdata/private/

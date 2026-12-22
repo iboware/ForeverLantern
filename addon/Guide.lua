@@ -1,0 +1,135 @@
+-- Pure planner. Coordinates are normalized. Rank in yards, keep one target
+-- per objective and never change a player's quest watch list.
+local _, L = ...
+local abs, sqrt = math.abs, math.sqrt
+local function distance(a,b,w,h)
+    local dx, dy = (b.x-a.x)*w, (b.y-a.y)*h
+    return sqrt(dx*dx+dy*dy)
+end
+local function angle(a,b,w,h)
+    local x,y=(b.x-a.x)*w,(b.y-a.y)*h
+    local octant = math.floor(math.atan2(x, -y)*4/math.pi+.5)%8
+    return ({"N","NE","E","SE","S","SW","W","NW"})[octant+1]
+end
+function L.plan(s, db, current, now)
+    local steps, known = {}, {}
+    local routing=L.routeModes[db.mode]
+    local function stage(q,kind,i,obj)
+        local k = q.id.."/"..kind.."/"..i
+        known[k] = true
+        if db.later[k] and db.later[k]>now then return end
+        local gap = (q.level or 0) - s.level
+        if kind=="accept" and (q.blocked or s.full or gap>3 or
+            (db.mode=="Solo" and (q.hard or gap>2)) or
+            routing) then return end
+        local best, range
+        for _,p in ipairs(q.pins or {}) do
+            if p.kind==kind and (kind~="do" or p.index==i or (p.index==nil and i==1)) then
+                local d = p.map==s.map and s.x and distance(s,p,s.w,s.h) or 90000
+                if not range or d<range then best,range=p,d end
+            end
+        end
+        if kind=="accept" and (not best or best.map~=s.map) then return end
+        local here = best and best.map==s.map
+        local d = here and s.x and range or nil
+        local score = d or (here and 500 or best and 5400 or 3600)
+        if kind=="turn" then score=score-160
+        else
+            if kind=="accept" then score=score+(db.mode=="Explore" and -60 or 140) end
+            if obj and (obj.numFulfilled or 0)>0 then score=score-100 end
+            if gap>1 then score=score+(gap-1)*300 end
+            if q.hard and db.mode=="Solo" then score=score+2800 end
+            if kind=="accept" and q.level and q.level>0 and gap < -5 then score=score+800 end
+        end
+        if current==k then score=score-225 end
+        local label = kind=="accept" and "Accept" or kind=="turn" and "Turn in" or "Objective"
+        local detail = obj and obj.text or nil
+        if not detail or detail=="" then
+            detail = best and best.name and ("Talk to "..best.name) or
+                (kind=="turn" and "Return to the quest giver" or "Read the quest in your log")
+        elseif best and best.name and best.name~="" and not detail:find(best.name,1,true) then
+            detail=detail.."  ·  "..best.name
+        end
+        local reason = kind=="turn" and "Ready to hand in" or kind=="accept" and "Available in this area" or
+            obj and (obj.numFulfilled or 0)>0 and "Already underway" or "In your quest log"
+        if q.hard and kind~="turn" then reason="Group or dungeon quest" end
+        local step={key=k,id=q.id,quest=q,index=i,objective=obj,title=q.title,kind=kind,label=label,detail=detail,
+            pin=best, score=score, dist=d, why=reason, level=q.level}
+        if d then step.heading=d<12 and "Here" or angle(s,best,s.w,s.h) end
+        steps[#steps+1]=step
+    end
+    for _,q in pairs(s.quests) do
+        if q.ready then stage(q,"turn",0)
+        elseif q.offer then stage(q,"accept",0)
+        else
+            local any=false
+            q.remaining=0
+            for i,obj in ipairs(q.objectives or {}) do
+                if not obj.finished and not ((obj.numRequired or 0)>0 and (obj.numFulfilled or 0)>=obj.numRequired) then
+                    q.remaining=q.remaining+1
+                    stage(q,"do",i,obj)
+                    any=true
+                end
+            end
+            if not any then stage(q,"do",1,{text=q.hint or "Check the quest description"}) end
+        end
+    end
+    for k,t in pairs(db.later) do if t<=now then db.later[k]=nil end end
+    if db.focus and not known[db.focus] and (s.linked or not db.focus:find("/accept/")) then db.focus=nil end
+    if routing then
+        table.sort(steps,function(a,b)
+            if db.focus==a.key then return db.focus~=b.key end
+            if db.focus==b.key then return false end
+            if current==a.key then return current~=b.key end
+            if current==b.key then return false end
+            return a.key<b.key
+        end)
+        return L.route(s,steps,db,now)
+    end
+    for _,step in ipairs(steps) do
+        if step.pin and step.pin.map==s.map then
+            local count=0
+            for _,other in ipairs(steps) do
+                if other~=step and other.pin and other.pin.map==s.map and
+                    distance(step.pin,other.pin,s.w,s.h)<130 then count=count+1 end
+            end
+            if count>0 then
+                step.score=step.score-math.min(4,count)*35
+                step.why=step.why.."  ·  "..count.." nearby"
+            end
+        end
+    end
+    table.sort(steps,function(a,b)
+        if a.key==db.focus then return b.key~=db.focus end
+        if b.key==db.focus then return false end
+        if a.score==b.score then return a.key<b.key end
+        return a.score<b.score
+    end)
+    -- Present a short route, selecting nearby follow-ups before a long detour.
+    for i=2,math.min(3,#steps) do
+        local prev=steps[i-1].pin
+        if prev and prev.map==s.map then
+            local best,cost=i,math.huge
+            for j=i,#steps do
+                local v=steps[j]
+                local c=v.score
+                if v.pin and v.pin.map==s.map then c=c-(v.dist or 0)+distance(prev,v.pin,s.w,s.h) end
+                if c<cost then best,cost=j,c end
+            end
+            steps[i],steps[best]=steps[best],steps[i]
+        end
+    end
+    return steps
+end
+
+function L.progress(db, event, id, xp, now)
+    if event=="QUEST_TURNED_IN" and type(id)=="number" and not (db.lastID==id and now-(db.lastTime or 0)<3) then
+        db.lastID,db.lastTime=id,now
+        db.turns=(db.turns or 0)+1
+        local gain=math.max(0,tonumber(xp) or 0)
+        db.questXP=(db.questXP or 0)+gain
+        db.history=db.history or {}
+        table.insert(db.history,1,{id=id,at=now,xp=gain})
+        if #db.history>10 then table.remove(db.history) end
+    end
+end

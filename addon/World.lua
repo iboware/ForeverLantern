@@ -1,0 +1,155 @@
+local _,L=...
+local Q=C_QuestLog
+local function safe(f,...)
+    if not f then return end
+    local ok,a,b,c=pcall(f,...)
+    if ok and not (issecretvalue and (issecretvalue(a) or issecretvalue(b) or issecretvalue(c))) then return a,b,c end
+end
+local function module(name)
+    if QuestieLoader and Questie and (not Questie.API or Questie.API.isReady) then
+        return safe(QuestieLoader.ImportModule,QuestieLoader,name)
+    end
+end
+-- Questie normally publishes the turn-in marker only once all objectives are
+-- done. Read the actual finisher separately for route previews. Never assume
+-- that the NPC who offered the quest is also the finisher.
+local function addDestinations(s,db,h,zoneDB)
+    if not (db and h and zoneDB and db.QueryQuestSingle) then return end
+    local faction=safe(UnitFactionGroup,"player")
+    local hostile=faction=="Horde" and "A" or faction=="Alliance" and "H" or ""
+    for id,q in pairs(s.quests) do
+        if not q.offer and not q.failed then
+            local exists=false
+            for _,p in ipairs(q.pins) do if p.kind=="turn" then exists=true break end end
+            local enders=not exists and safe(db.QueryQuestSingle,id,"finishedBy")
+            if type(enders)=="table" then
+                for category=1,2 do
+                    local get=({db.GetNPC,db.GetObject})[category]
+                    local list=enders[category]
+                    for _,target in ipairs(type(list)=="table" and list or {}) do
+                        local npc=safe(get,db,target)
+                        if npc and npc.friendlyToFaction~=hostile then
+                            for area,points in pairs(npc.spawns or {}) do
+                                local map=safe(zoneDB.GetUiMapIdByAreaId,zoneDB,area)
+                                if map then
+                                    local mi=safe(C_Map.GetMapInfo,map)
+                                    for _,pt in ipairs(points) do
+                                        local x,y=pt[1],pt[2]
+                                        if x and y and x>0 and x<=100 and y>0 and y<=100 then
+                                            local wx,wy,inst=safe(h.GetWorldCoordinatesFromZone,h,x/100,y/100,map)
+                                            q.pins[#q.pins+1]={kind="turn",map=map,x=x/100,y=y/100,
+                                                wx=wx,wy=wy,inst=inst,name=npc.name,zone=mi and mi.name or (map==s.map and s.zone or "Other zone")}
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+local function loadPins(s)
+    local h,pins,db=module("HBD"),module("HBDPins"),module("QuestieDB")
+    if not (h and pins and pins.EnumerateRegisteredWorldMapIcons) then return end
+    local px,py,zone=safe(h.GetPlayerZonePosition,h)
+    if px and py and zone then s.x,s.y,s.map=px,py,zone end
+    s.wx,s.wy,s.inst=safe(h.GetPlayerWorldPosition,h)
+    local w,hgt=safe(h.GetZoneSize,h,s.map)
+    if w and hgt and w>0 and hgt>0 then s.w,s.h=w,hgt end
+    for icon,p in pins.EnumerateRegisteredWorldMapIcons() do
+        local data=icon.data
+        if data and type(data.Id)=="number" and not icon.hidden and p.x and p.y then
+            local id=data.Id
+            local q=s.quests[id]
+            local pickup=data.Type=="available"
+            local kind=pickup and "accept" or data.Type=="complete" and "turn" or data.ObjectiveData and "do"
+            if kind and (q or pickup and not s.full) then
+                local map=s.map
+                local x,y=safe(h.GetZoneCoordinatesFromWorldInstance,h,p.x,p.y,p.instanceID,map)
+                if (not x or not y) and not pickup and p.uiMapID then
+                    map=p.uiMapID
+                    x,y=safe(h.GetZoneCoordinatesFromWorldInstance,h,p.x,p.y,p.instanceID,map)
+                end
+                if x and y and x>=0 and y>=0 and x<=1 and y<=1 then
+                    if not q and pickup and not safe(Q.IsOnQuest,id) and not safe(Q.IsQuestFlaggedCompleted,id) then
+                        local info=data.QuestData or {}
+                        local title=info.name or safe(Q.GetTitleForQuestID,id)
+                        if title then
+                            q={id=id,title=title,level=tonumber(info.level),offer=true,pins={},
+                               hard=data.StarterInDungeon or (db and (safe(db.IsGroupQuest,id) or safe(db.IsDungeonQuest,id)))}
+                            s.quests[id]=q
+                        end
+                    end
+                    if q and (not pickup or q.offer) then
+                        if not q.offer and db and q.hard==nil then q.hard=safe(db.IsGroupQuest,id) or safe(db.IsDungeonQuest,id) or false end
+                        local mi = map~=s.map and safe(C_Map.GetMapInfo,map)
+                        q.pins[#q.pins+1]={map=map,x=x,y=y,kind=kind,index=data.ObjectiveIndex,
+                            wx=p.x,wy=p.y,inst=p.instanceID,name=data.Name,zone=mi and mi.name or s.zone}
+                    end
+                end
+            end
+        end
+    end
+    s.linked=true
+    addDestinations(s,db,h,module("ZoneDB"))
+end
+function L.scan()
+    local s={quests={},map=C_Map.GetBestMapForUnit("player"),zone=GetRealZoneText() or "",
+        level=UnitLevel("player"),class=UnitClass("player"),w=4000,h=2667}
+    local pos=s.map and safe(C_Map.GetPlayerMapPosition,s.map,"player")
+    if pos then s.x,s.y=pos:GetXY() end
+    local count,total=Q.GetNumQuestLogEntries()
+    s.total=total or 0
+    local capacity=safe(Q.GetMaxNumQuestsCanAccept)
+    s.full=s.total>=(capacity and capacity>0 and capacity or 25)
+    for i=1,count or 0 do
+        local v=safe(Q.GetInfo,i)
+        if v and not v.isHeader and v.questID and v.questID>0 and not v.isHidden then
+            local id=v.questID
+            local ready=safe(Q.ReadyForTurnIn,id) or safe(Q.IsComplete,id)
+            local failed=safe(Q.IsFailed,id)
+            s.quests[id]={id=id,title=v.title or ("Quest "..id),level=tonumber(v.level),pins={},
+                failed=failed,ready=not failed and ready, objectives=not failed and safe(Q.GetQuestObjectives,id) or {},
+                hint=failed and "Failed · check your log to restart" or nil}
+        end
+    end
+    local ok=pcall(loadPins,s)
+    if not ok then s.pinError=true end
+    local xpDB,cache=module("QuestXP"),{}
+    for _,q in pairs(s.quests) do
+        if not q.offer then
+            local hasRewards=pcall(L.rewards,q,xpDB,cache)
+            if not hasRewards then q.loot=nil end
+        end
+    end
+    return s
+end
+
+function L.location(v)
+    if not v or not v.pin then return "No verified marker  ·  Check the quest log" end
+    local p=v.pin
+    return ("%s  %.1f, %.1f"):format(p.zone or "",p.x*100,p.y*100) ..
+        (v.dist and ("  ·  %s  %d yd"):format(v.heading,v.dist+.5) or "")
+end
+local marker
+function L.navigate(v)
+    if marker and TomTom then safe(TomTom.RemoveWaypoint,TomTom,marker) end
+    marker=nil
+    if not (v and v.pin) then return end
+    local p=v.pin
+    if TomTom and TomTom.AddWaypoint then
+        marker=safe(TomTom.AddWaypoint,TomTom,p.map,p.x,p.y,
+          {title="Lantern · "..v.title,persistent=false,silent=true,from="Forever Lantern",minimap=true,world=true,crazy=true,cleardistance=14})
+        if marker then return true end
+    end
+end
+function L.context(s,steps)
+    local parts={("Level %d %s in %s, %s."):format(s.level,s.class,s.zone,L.db.mode)}
+    for i=1,math.min(3,#steps) do
+        local v=steps[i]
+        parts[#parts+1]=("%d. %s #%d %s / %s / %s"):format(i,v.label,v.id,v.title,v.detail,L.location(v))
+    end
+    return table.concat(parts,"\n")
+end

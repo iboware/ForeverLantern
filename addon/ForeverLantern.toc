@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: Forever Lantern
+## Notes: A personal next step, built from your quests and nearby objectives. Type /lantern.
+## Author: Forever Lantern contributors
+## Version: 0.2.0
+## SavedVariablesPerCharacter: ForeverLanternProgress
+## OptionalDeps: Questie, TomTom
+## IconTexture: Interface\Icons\INV_Misc_Lantern_01
+Rewards.lua
+Route.lua
+Guide.lua
+World.lua
+Link.lua
+Window.lua
