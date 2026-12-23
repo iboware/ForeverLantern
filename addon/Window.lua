@@ -130,7 +130,7 @@ end
 local function compact() open("card") end
 local function back(parent,name)
     button(parent,10,7,52,"< Back",compact)
-    line(parent,70,8,121,21,gold,"GameFontNormal"):SetText(name)
+    line(parent,70,8,parent==info and 85 or 121,21,gold,"GameFontNormal"):SetText(name)
 end
 local function clearWaypoint()
     if marked then L.navigate(nil) marked=nil end
@@ -246,7 +246,7 @@ local function bearing(v)
     if not v.pin then return "Check log" end
     if v.trip and v.trip.mode=="Flight" then return "Flight" end
     if v.heading=="Here" then return "Here" end
-    if v.heading and v.dist then return ("%s  %d yd"):format(v.heading,v.dist+.5) end
+    if v.heading and v.dist then return ("%s  %s"):format(v.heading,L.distanceText(v.dist)) end
     return v.pin.zone or "See map"
 end
 local title=line(card,10,6,151,22,gold,"GameFontNormal")
@@ -431,6 +431,11 @@ renderRoute=function(reset)
 end
 
 back(info,"DETAILS")
+local units=button(info,157,7,74,"Yards",function()
+    L.db.metric=not L.db.metric
+    refresh()
+end)
+tooltip(units,"Distance units","Switch between yards and metres. Metric distances use kilometres from 1 km. Saved per character.")
 button(info,237,7,57,"Hide",hide)
 local xp=line(info,10,36,185,17,muted)
 local spec=line(info,196,36,98,17,teal)
@@ -504,6 +509,7 @@ renderDetails=function()
     ai:SetShown(linked) off:SetShown(not linked)
     lock.label:SetText(L.db.focus and "Unlock" or "Lock")
     miniToggle.label:SetText(L.db.combatMini==false and "Combat mini · Off" or "Combat mini · On")
+    units.label:SetText(L.db.metric and "m / km" or "Yards")
     showScale() showOpacity()
     local v=first
     local data={"No open steps. Restore deferred steps or try Solo."}
@@ -684,6 +690,16 @@ SlashCmdList.FOREVERLANTERN=function(text)
     text=text:match("^%s*(.-)%s*$")
     if text=="" and frame:IsShown() then hide() return end
     frame:Show() L.db.hidden=false
+    local unit=text:lower():match("^units%s+(%S+)$")
+    if unit=="metric" or unit=="yards" then
+        L.db.metric=unit=="metric"
+        refresh()
+        print("Lantern · Distances in "..(L.db.metric and "metres and kilometres." or "yards."))
+        return
+    elseif text:lower()=="units" or unit then
+        print("Lantern · "..(L.db.metric and "Metric" or "Yards").." · /lantern units metric or /lantern units yards")
+        return
+    end
     if text=="reset" then
         clearWaypoint()
         L.db.position=nil L.db.scale=nil L.db.opacity=nil L.db.combatMini=nil
@@ -714,6 +730,7 @@ SlashCmdList.FOREVERLANTERN=function(text)
         print("Solo and Explore also suggest new quests. Click a route step to lock it.")
         print("Later defers a step for 10 minutes. Restore brings it back. Shift-click Waypoint for auto pins.")
         print("/lantern spec shows your weights profile. /lantern spec 1, 2, 3 or auto changes it.")
+        print("/lantern units metric or /lantern units yards changes the distance display.")
         print("/lantern show, reset or stats. Use ... for details, controls and resizing.")
     elseif text=="test" then ask("LANTERN_PING",true)
     elseif text=="stats" then

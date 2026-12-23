@@ -21,6 +21,7 @@
 <rect width="304" height="310" fill="#091118" stroke="#375258" stroke-width=".6"/>
 <rect x="0" y="0" width="304" height="2" fill="#cf8f38" opacity="1.00"/>
 <rect x="10" y="7" width="52" height="23" fill="#1f3038" opacity="1.00"/>
+<rect x="157" y="7" width="74" height="23" fill="#1f3038"/>
 <rect x="237" y="7" width="57" height="23" fill="#1f3038" opacity="1.00"/>
 <rect x="10" y="56" width="284" height="2" fill="#26383d" opacity="1.00"/>
 <rect x="10" y="56" width="130.64" height="2" fill="#3bc7ab" opacity="1.00"/>
@@ -35,6 +36,7 @@
 <rect x="242" y="276" width="52" height="23" fill="#1f3038" opacity="1.00"/>
 <text x="36" y="22.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">&lt; Back</text>
 <text x="70" y="23.12" fill="#ffc96e" font-size="14" text-anchor="start">DETAILS</text>
+<text x="194" y="22.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">Yards</text>
 <text x="265.5" y="22.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">Hide</text>
 <text x="10" y="48.33" fill="#b0bfcc" font-size="11.6" text-anchor="start">Lv 22 · 46% XP · 1 done (+1)</text>
 <text x="294" y="48.33" fill="#73e8cc" font-size="11.6" text-anchor="end">Frost</text>

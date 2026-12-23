@@ -144,11 +144,20 @@ function L.scan()
     return s
 end
 
+-- Keep planning and travel costs in game yards. Only convert display text.
+function L.distanceText(yards)
+    if L.db and L.db.metric then
+        local metres=yards*0.9144
+        if metres>=999.5 then return ("%.1f km"):format(metres/1000) end
+        return math.floor(metres+.5).." m"
+    end
+    return math.floor(yards+.5).." yd"
+end
 function L.location(v)
     if not v or not v.pin then return "No verified marker  ·  Check the quest log" end
     local p=v.pin
     return ("%s  %.1f, %.1f"):format(p.zone or "",p.x*100,p.y*100) ..
-        (v.dist and ("  ·  %s%d yd"):format(v.heading and (v.heading.."  ") or "",v.dist+.5) or "")
+        (v.dist and ("  ·  %s%s"):format(v.heading and (v.heading.."  ") or "",L.distanceText(v.dist)) or "")
 end
 local marker
 function L.navigate(v)

@@ -159,6 +159,23 @@ display.scripts.OnDragStop(display)
 assert(L.db.position[1]=="TOPLEFT" and L.db.position[3]==114 and L.db.position[4]==-220)
 assert(#findLabel("Kill Dark Enforcer")==1 and #findLabel("2/8 slain")==1)
 assert(#findLabel("900 XP")==0 and #findLabel("The Cult of the Damned")==1)
+-- Only the rendered distances change. The planner still receives the same yards.
+assert(#findLabel("40 yd")==1 and L.distanceText(100)=="100 yd")
+command("details")
+click("Yards")
+assert(L.db.metric and #findLabel("m / km")==1 and #findLabel("37 m")==1)
+assert(L.distanceText(0)=="0 m" and L.distanceText(100)=="91 m")
+assert(L.distanceText(1093)=="999 m" and L.distanceText(1094)=="1.0 km")
+assert(L.distanceText(2000)=="1.8 km")
+assert(L.location({pin={zone="Other",x=.5,y=.6},dist=2000}):find("1.8 km",1,true))
+click("m / km")
+assert(not L.db.metric and #findLabel("40 yd")==1)
+command("compact")
+command("units metric")
+assert(L.db.metric and #findLabel("37 m")==1)
+command("units yards")
+assert(not L.db.metric and #findLabel("40 yd")==1)
+print("PASS · per-character distance selector, metres, kilometres and yard fallback")
 -- A manual marker belongs to the clicked objective, not the current winner
 -- of each rerank. Run the actual ticker and quest events with changing pins.
 do
