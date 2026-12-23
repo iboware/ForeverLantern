@@ -47,6 +47,9 @@ func (p *panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {
 		switch r.URL.Path {
 		case "/":
+			// A no-referrer document can turn the login form's POST Origin
+			// into "null". Keep the origin check and omit cross-site referrers.
+			w.Header().Set("Referrer-Policy", "same-origin")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			_ = page.Execute(w, p.key)
 		case "/auth/callback":

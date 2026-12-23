@@ -218,3 +218,30 @@ func TestLoopback(t *testing.T) {
 		}
 	}
 }
+
+func TestLoginFormOrigin(t *testing.T) {
+	a, err := loadAccount(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &panel{a, &monitor{}, random(), func() {}}
+	panelPage := httptest.NewRecorder()
+	p.ServeHTTP(panelPage, httptest.NewRequest("GET", origin+"/", nil))
+	if panelPage.Header().Get("Referrer-Policy") != "same-origin" {
+		t.Fatal("form needs a same-origin referrer policy")
+	}
+	for _, source := range []string{"null", "https://example.org", origin} {
+		r := httptest.NewRequest("POST", origin+"/login", strings.NewReader(url.Values{"key": {p.key}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Origin", source)
+		w := httptest.NewRecorder()
+		p.ServeHTTP(w, r)
+		if source != origin {
+			if w.Code != 403 {
+				t.Fatal("accepted foreign login form")
+			}
+		} else if w.Code != 303 || !strings.HasPrefix(w.Header().Get("Location"), issuer+"/api/accounts/authorize?") {
+			t.Fatal("login redirect failed")
+		}
+	}
+}
