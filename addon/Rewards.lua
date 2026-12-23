@@ -99,3 +99,18 @@ function L.rewardText(q)
     if b.points~=nil then hint=("%+.1f pts · "):format(b.points) end
     return xp.."   /   "..hint..b.name..(b.choice and " (choice)" or "")
 end
+
+-- Questie Forever scales older quests to 80%, 60%, then 50% of base XP.
+-- The live reward already reflects today's level, so use a ratio, not a
+-- second absolute discount. Project one level using the client's known cap.
+local function factor(diff)
+    return math.max(5,math.min(10,20-2*diff))
+end
+function L.payout(s,level,xp,earned)
+    if not xp then return end
+    local nextLevel=s.level
+    if s.xpLeft and s.xpLeft>0 and earned>=s.xpLeft then nextLevel=s.level+1 end
+    level=tonumber(level)
+    if not level or level<=0 or nextLevel==s.level then return xp,nextLevel end
+    return math.floor(.5+xp*factor(nextLevel-level)/factor(s.level-level)),nextLevel
+end

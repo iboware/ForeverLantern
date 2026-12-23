@@ -2,7 +2,7 @@
 ## Title: Forever Lantern
 ## Notes: A personal next step, built from your quests and nearby objectives. Type /lantern.
 ## Author: Forever Lantern contributors
-## Version: 0.6.0
+## Version: 0.7.0
 ## SavedVariablesPerCharacter: ForeverLanternProgress
 ## OptionalDeps: Questie, TomTom, ShortestPathForever
 ## IconTexture: Interface\Icons\INV_Misc_Lantern_01
@@ -16,5 +16,6 @@ Guide.lua
 World.lua
 Progression.lua
 Trainer.lua
+Session.lua
 Link.lua
 Window.lua

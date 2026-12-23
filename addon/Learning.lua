@@ -40,7 +40,9 @@ function L.stopFight()
     encounter=nil
 end
 function L.resetSamples(db)
-    db.samples=nil
+    db.samples,db.gearVotes=nil,nil
+    L.stopGear() L.resetSpec()
+    L.resetDetours()
     L.clearHunt()
     L.stopFight()
 end

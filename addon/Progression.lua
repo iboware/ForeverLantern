@@ -73,7 +73,7 @@ local function offers(s,db,pins,later,now)
         local map=p.uiMapID or icon.UiMapID
         if d and d.Type=="available" and not icon.hidden and not d.StarterInDungeon
             and (not d.StarterType or d.StarterType=="NPC") and type(id)=="number"
-            and info and info.name and map and p.instanceID==s.inst and p.x and p.y
+            and info and info.name and map and p.instanceID and (p.instanceID==s.inst or s.travel) and p.x and p.y
             and (not s.quests[id] or s.quests[id].offer) and (later[id.."/accept/0"] or 0)<=now then
             local x,y=p.mapX,p.mapY
             if not x or not y then
@@ -82,8 +82,12 @@ local function offers(s,db,pins,later,now)
             if x and y and x>=0 and x<=1 and y>=0 and y<=1 then
                 local point={map=map,x=x,y=y,wx=p.x,wy=p.y,inst=p.instanceID,name=d.Name}
                 local dist=L.yards(s,s,point)
-                if dist and dist<=14000 then
-                    local v={id=id,pin=point,distance=dist,info=info}
+                local remote=p.instanceID~=s.inst
+                if remote or (dist and dist<=14000) then
+                    -- Remote candidates are shortlisted by level. They only
+                    -- enter the comparison after a real transport plan arrives.
+                    local delta=math.abs(s.level-(tonumber(info.level) or 0))
+                    local v={id=id,pin=point,distance=dist or 15000+delta,info=info,remote=remote}
                     if not byID[id] or nearer(v,byID[id]) then byID[id]=v end
                 end
             end
@@ -93,14 +97,17 @@ local function offers(s,db,pins,later,now)
     for _,v in pairs(byID) do all[#all+1]=v end
     table.sort(all,nearer)
     local zones,ordered={},{}
+    local localMaps,remoteMaps=0,0
     for _,v in ipairs(all) do
         local map=v.pin.map
         local zone=zones[map]
-        if (zone or #ordered<6) and (not zone or #zone<8)
+        local room=(v.remote and remoteMaps<2) or (not v.remote and localMaps<6)
+        if (zone or room) and (not zone or #zone<(v.remote and 3 or 8))
             and suitable(db,v.id,v.info,s.level) and (not db.IsDoable or read(db.IsDoable,v.id)) then
             if not zone then
                 local mi=read(C_Map and C_Map.GetMapInfo,map)
                 zone={name=mi and mi.name or (map==s.map and s.zone or tostring(map)),map=map}
+                if v.remote then remoteMaps=remoteMaps+1 else localMaps=localMaps+1 end
                 zones[map]=zone
                 ordered[#ordered+1]=zone
             end
@@ -152,7 +159,10 @@ end
 local function evaluate(zone,s,db,xp,slots)
     for _,v in ipairs(zone) do
         v.xp=xpFor(xp,v.id)
+        if v.remote then L.requestTrip(s,s,v.pin,17) end
         v.travel=cost(s,s,v.pin)
+        local _,route=L.travelCost(s,s,v.pin)
+        v.via=route and route.via
         local leg,finish,known
         if v.xp and v.travel then leg,finish,known=finishTime(s,db,v.info,v.pin) end
         if v.xp and v.travel and (not known or leg) then
@@ -182,15 +192,20 @@ local function evaluate(zone,s,db,xp,slots)
             local nextPick=start
             while nextPick and #picks<slots do
                 local v=nextPick
-                picks[#picks+1]=v
+                -- Each candidate order can cross the level threshold at a
+                -- different pickup. Keep its payouts separate from the offer.
+                local pick={info=v.info,xp=v.xp,child=v.child,payout=L.payout(s,v.info.level,v.xp,total)}
+                picks[#picks+1]=pick
                 seen[v.id]=true
                 seconds=seconds+(last~=v.pin and cost(s,last,v.pin) or 0)+v.work
                 last=v.pin
-                total=total+v.xp
+                total=total+pick.payout
                 if v.bonus and not seen[v.child.Id] then
                     seen[v.child.Id]=true
                     chains[#chains+1]=v.child
-                    total=total+v.bonus
+                    pick.bonus=v.bonus
+                    pick.childPayout=L.payout(s,v.child.level,v.bonus,total)
+                    total=total+pick.childPayout
                     seconds=seconds+v.childWork
                 end
                 local rate=total*3600/seconds
@@ -201,10 +216,11 @@ local function evaluate(zone,s,db,xp,slots)
                 nextPick=nil
                 local highest=0
                 for _,other in ipairs(zone) do
-                    if other.work and not seen[other.id] and L.yards(s,start.pin,other.pin)<=250 then
+                    if other.work and not seen[other.id] and (L.yards(s,start.pin,other.pin) or math.huge)<=250 then
                         local leg=cost(s,last,other.pin)
-                        if leg and other.xp/(leg+other.work)>highest then
-                            highest=other.xp/(leg+other.work)
+                        local gain=L.payout(s,other.info.level,other.xp,total)
+                        if leg and gain/(leg+other.work)>highest then
+                            highest=gain/(leg+other.work)
                             nextPick=other
                         end
                     end
@@ -223,11 +239,16 @@ local function beforeLeaving(s,steps,z)
         if not v.eta or not v.pin or v.unreachable then break end
         if v.kind=="turn" then
             if not v.quest.xp then break end
-            xp=xp+v.quest.xp
+            xp=xp+(v.payout or v.quest.xp)
             local travel=cost(s,v.pin,z.first.pin)
             if travel then
                 local seconds=z.seconds-z.travel+v.eta+travel
-                local rate=(z.xp+xp)*3600/seconds
+                local earned=xp
+                for _,p in ipairs(z.picks) do
+                    earned=earned+L.payout(s,p.info.level,p.xp,earned)
+                    if p.bonus then earned=earned+L.payout(s,p.child.level,p.bonus,earned) end
+                end
+                local rate=earned*3600/seconds
                 if rate>(z.combined or z.rate)*1.05 then
                     z.after,z.combined,z.via=i,rate,v
                 end
@@ -238,7 +259,14 @@ end
 function L.progression(s,steps)
     local result={zones={},unlocks={}}
     local totals=steps.summary
-    if totals and totals.mapped==#steps and totals.missing==0 and totals.unknown==0 and totals.seconds and totals.seconds>0 and totals.xp>0 then
+    local complete,deliveries=true,{}
+    for _,v in ipairs(steps) do
+        if v.kind=="turn" and v.id then deliveries[v.id]=true end
+    end
+    for _,v in ipairs(steps) do
+        if v.kind=="do" and not deliveries[v.id] then complete=false break end
+    end
+    if complete and totals and totals.mapped==#steps and totals.missing==0 and totals.unknown==0 and totals.seconds and totals.seconds>0 and totals.xp>0 then
         result.current=totals.xp*3600/totals.seconds
     end
     local db,pins,xp=L.questModule("QuestieDB"),L.questModule("HBDPins"),L.questModule("QuestXP")
@@ -257,6 +285,9 @@ function L.progression(s,steps)
                 result.unlocks[#result.unlocks+1]={step=i,title=follow.name,xp=xpFor(xp,follow.Id)}
             end
         end
+    end
+    for _,quest in pairs(s.quests) do
+        if quest.timer then result.reason="Finish timed quests before leaving." return result end
     end
     if s.full then result.reason="Free a quest slot to compare pickups." return result end
     if not s.travel then L.prepareTravel(s) end
