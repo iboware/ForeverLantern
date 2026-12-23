@@ -121,3 +121,20 @@ bash build.sh
 The build script runs the Go tests and all three Lua suites (`guide.lua`, `route.lua` and `advanced.lua`) before creating the portable add-on archive and the Linux and Windows x64 companion archives. The desktop app embeds the Lua source. The offline checks use a synthetic game log, synthetic frames, mocked OAuth and a streamed test response. The optional `tests/window.c` fixture can display the Lua test output in an isolated X server or a Windows test session. Never display synthetic frames over an active game.
 
 To remove, close the game and quit the companion after disconnecting. Remove only `ForeverLantern` and `ForeverLantern_R001` through `ForeverLantern_R096` under this client's Interface/AddOns. Remove the companion executable and its launcher if installed. Local settings are under the operating system's user configuration folder in `ForeverLantern`. WoW keeps per-character progress separately in its own SavedVariables.
+
+## Automated releases
+
+[Build and release](https://github.com/iboware/ForeverLantern/actions/workflows/release.yml) tests pull requests and pushes to `main`. Use **Run workflow** on `main` to build all packages and check the CurseForge token and WoW Forever version without publishing.
+
+Push one new tag on a commit reachable from `main`. For example, after merging the changes and updating your local branch, use the following commands with the next unused version and a real changelog.
+
+```sh
+git tag -a v0.4.1 -m "Describe the changes for players here"
+git push origin refs/tags/v0.4.1
+```
+
+- A stable tag such as `v0.4.1` publishes a GitHub release and a CurseForge release. A suffix such as `-beta.1` or `-alpha.1` creates a GitHub prerelease and the matching CurseForge channel.
+- The tag sets the version in the packaged add-on, desktop panel and bundled README. The workflow never commits to `main`. Update the version and download links in the repository README when preparing a stable release. Annotated tag messages supply release notes for both sites. Lightweight tags use recent commit subjects. Keep notes suitable for CurseForge and omit external downloads.
+- GitHub receives the standalone guide, Windows and Linux packages and `SHA256SUMS`. Only the standalone guide with its MIT license goes to [CurseForge](https://www.curseforge.com/wow/addons/forever-lantern). Leave CurseForge automatic packaging off to prevent duplicate uploads.
+- The original repository uses its built-in GitHub token and the Actions secret `CURSEFORGE_TOKEN`. The CurseForge project is `1896006` for WoW Forever 1.60.1. Check the version mapping before supporting a new client.
+- If the CurseForge upload fails, check the project’s Files tab first. If the file is absent, re-run **only the failed jobs** while the build artifact is available (seven days). Approval is separate from upload.

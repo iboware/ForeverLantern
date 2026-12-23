@@ -23,19 +23,20 @@ licenses = '\n\n'.join(f"{p.parent.name}\n{p.read_text(errors='replace')}" for p
 checks = []
 version = next(line.split(': ',1)[1] for line in P('addon/ForeverLantern.toc').read_text().splitlines() if line.startswith('## Version: '))
 guide = P('dist') / f'ForeverLantern-{version}-addon.zip'
+# Only these in-game modules belong in the portable and CurseForge package.
+modules = ['Spec.lua','Travel.lua','Rewards.lua','Route.lua','Guide.lua','World.lua','Window.lua']
+toc = P('addon/ForeverLantern.toc').read_text().replace('Link.lua\n','')
+if [s for s in toc.splitlines() if s and not s.startswith('#')] != modules:
+    raise SystemExit('Unexpected guide manifest. Check the standalone module list.')
 with zipfile.ZipFile(guide, 'w', compression=zipfile.ZIP_DEFLATED) as z:
-    for source in sorted(P('addon').iterdir()):
-        if source.name == 'Link.lua' or source.suffix not in ('.toc','.lua'):
-            continue
-        data = source.read_bytes()
-        if source.suffix == '.toc':
-            data = data.replace(b'Link.lua\n', b'')
-        z.writestr('ForeverLantern/' + source.name, data)
+    z.writestr('ForeverLantern/ForeverLantern.toc', toc)
+    z.write('packaging/guide/LICENSE.txt', 'ForeverLantern/LICENSE.txt')
+    for name in modules:
+        z.writestr('ForeverLantern/' + name, (P('addon') / name).read_bytes())
 with zipfile.ZipFile(guide) as z:
     assert z.testzip() is None
-    toc = z.read('ForeverLantern/ForeverLantern.toc').decode()
-    assert 'Link.lua' not in toc and 'ForeverLantern/Link.lua' not in z.namelist()
-    assert all('ForeverLantern/'+f in z.namelist() for f in toc.splitlines() if f.endswith('.lua'))
+    assert sorted(z.namelist()) == sorted('ForeverLantern/'+n for n in modules+['ForeverLantern.toc','LICENSE.txt'])
+    assert 'Link.lua' not in z.read('ForeverLantern/ForeverLantern.toc').decode()
 checks.append(hashlib.sha256(guide.read_bytes()).hexdigest()+'  '+guide.name)
 for target, executable in [('windows','ForeverLantern.exe'),('linux','forever-lantern')]:
     folder=P('dist') / target
