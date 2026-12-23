@@ -88,6 +88,7 @@ bg:SetAllPoints()
 local rim=rect(frame,0,0,250,2,.81,.56,.22)
 local state,steps,chosen,first,sessionTurns,marked
 local refresh,edit,renderRoute,renderDetails,renderAssist,renderSettings,renderNext,renderPerformance,renderGear
+local showGuides,renderGuides
 local linked,fighting=false,false
 local view="card"
 local pages={}
@@ -126,7 +127,8 @@ end
 local function open(id)
     view=id
     layout()
-    if id=="route" then renderRoute(true)
+    if id=="guides" then renderGuides(true)
+    elseif id=="route" then renderRoute(true)
     elseif id=="performance" then renderPerformance(true)
     elseif id=="gear" then renderGear(true)
     elseif id=="next" then renderNext(true)
@@ -207,7 +209,7 @@ local function mark(v,automatic)
     local p=v.pin
     local ok=L.navigate(v)
     marked=ok and {automatic=automatic,key=v.key,id=v.id,kind=v.kind,index=v.index,map=p.map,x=p.x,y=p.y,
-        title=v.title,location=L.location({pin=p}),pickup=v.pickup} or nil
+        title=v.title,location=L.location({pin=p}),pickup=v.pickup,caption=v.caption} or nil
     return ok
 end
 local function samePlace(m,v)
@@ -217,7 +219,7 @@ local function samePlace(m,v)
 end
 local function stepEnded(m,s,db)
     if m.ended then return true end
-    if m.kind=="trainer" then return false end
+    if m.kind=="trainer" or m.kind=="guide" then return false end
     if db.later[m.key] then return true end
     if m.pickup and s.full then return true end
     local q=s.quests[m.id]
@@ -373,7 +375,7 @@ local function timerText(v,short)
     return label.." left · "..clockText(math.abs(v.slack))..(v.slack<0 and " short" or " spare")
 end
 local function renderTimer()
-    if not first or (marked and marked.pickup) then return end
+    if not first or (marked and (marked.pickup or marked.caption)) then return end
     local t=timerText(first,true)
     if t then
         countText:SetText(t)
@@ -387,7 +389,14 @@ local function renderCard()
     routeMode.label:SetText(L.db.mode)
     waypoint.label:SetText(marked and not marked.automatic and "Unpin" or "Pin")
     navigation.label:SetText(L.db.autoPin and "Pause" or "Resume")
-    if marked and marked.pickup then
+    if marked and marked.caption then
+        title:SetText(marked.title)
+        task:SetText(marked.caption)
+        countText:SetText("Pinned stop")
+        loc:SetText(marked.location)
+        miniName:SetText(marked.title)
+        miniCount:SetText("Pinned")
+    elseif marked and marked.pickup then
         title:SetText(marked.title)
         task:SetText("Talk to "..marked.pickup)
         countText:SetText("Pinned pickup")
@@ -675,11 +684,228 @@ local function stepHelp(v)
     return table.concat(parts,"\n")
 end
 
+-- Directory and detail views share a single scroll surface. An explicit
+-- click can pin a stop, browsing alone must not replace the current trip.
+local function pinGuide(v)
+    if not v or fighting or InCombatLockdown() then return end
+    if marked and not marked.automatic then print("Lantern · Unpin your current location first.") return end
+    if v.kind=="accept" and state.full then print("Lantern · Free a quest slot first.") return end
+    if not marked and L.navigationBusy() then print("Lantern · Finish or clear the current journey first.") return end
+    if mark(v) then compact() refresh()
+    else print("Lantern · Enable Shortest Path Forever or TomTom.") end
+end
+do
+    local panel=page("guides",304,310)
+    local list=panelList(panel,39,234)
+    local tab,selected,batch="leveling",nil,1
+    local title=line(panel,69,7,128,23,gold,"GameFontNormal")
+    rect(panel,10,35,284,1,.19,.28,.31)
+    rect(panel,10,276,284,1,.19,.28,.31)
+    local function canBatch()
+        local line=tab=="professions" and selected and L.skills(state)[selected[1]]
+        return line and line.rank<300 and selected[3]~="Gather" and selected[1]~=356 and selected[1]~=633
+    end
+    local function choose(v)
+        selected=v
+        batch=1
+        renderGuides(true)
+    end
+    local function show(id)
+        tab,selected,batch=id,nil,1
+        pages.guides.skills=id=="professions"
+        open("guides")
+    end
+    showGuides=show
+    button(panel,10,7,52,"< Back",function()
+        if selected then choose(nil) else open("route") end
+    end)
+    local mode=button(panel,199,7,95,"",function()
+        if tab=="leveling" then
+            L.db.followLevels=not L.db.followLevels
+            refresh()
+        elseif canBatch() then
+            batch=batch==1 and 5 or batch==5 and 10 or 1
+            renderGuides(false)
+        else compact() end
+    end)
+    local tabs={}
+    for i,link in ipairs({{"leveling","Level 1-60"},{"dungeons","Dungeons"},{"professions","Professions"}}) do
+        local id=link[1]
+        tabs[id]=button(panel,10+(i-1)*96,280,92,link[2],function() show(id) end)
+    end
+    local function travelRow(label,spot,value,sub)
+        list.row({title=label,value=value,sub=(sub and sub.."\n" or "")..L.location(spot),
+            step=spot,action=pinGuide,help="Click to pin this stop. Unpin to resume the live route."})
+    end
+    local function chapter(i)
+        local c=L.chapters
+        local hi=c[i+1] and c[i+1][1]-1 or 60
+        return c[i][1]==hi and "60" or c[i][1].."-"..hi
+    end
+    local function levels()
+        local plan=L.levelGuide(state,selected)
+        local live=plan.index==plan.current
+        mode.label:SetText(L.db.followLevels and "Follow · On" or "Follow · Off")
+        list.section((live and "NOW" or "PREVIEW").." · LV "..chapter(plan.index),
+            live and ("You · Lv "..state.level) or "Browse")
+        list.row({title=table.concat(plan.zones," · "),sub=plan.advice,accent=gold})
+        if live then
+            if first then
+                local text=describe(first)
+                list.row({title=first.title,value="Current step",sub=text,action=compact,accent=green,
+                    help="Return to your current step. Active quests stay with your chosen planner."})
+            end
+            if #plan.picks>0 then
+                list.section("AVAILABLE",plan.held.." in log · "..plan.done.." done")
+            end
+            for i=1,math.min(6,#plan.picks) do
+                local v=plan.picks[i]
+                local hint=v.spot.pickup..(v.xp and v.xp>0 and (" · ~"..v.xp.." XP") or "")
+                travelRow(v.quest.title,v.spot,"Lv "..v.quest.level,hint)
+            end
+            if plan.reason then list.row({title=plan.reason,accent=muted}) end
+            list.row({title="Follow between quests",sub="When your log is empty and no local starter is visible, suggest a chapter pickup. Pin any listed quest to visit its giver."})
+        else
+            list.row({title="Return to your level",sub=plan.reason,action=function() choose(nil) end})
+        end
+        list.section("BROWSE CHAPTERS")
+        for i,c in ipairs(L.chapters) do
+            local a=L.atlas(state)
+            local zones=a.side=="Alliance" and c[4] or c[3]
+            local name=L.levelAreas[zones[1]].." · "..L.levelAreas[zones[2]]
+            list.row({title=name,value="Lv "..chapter(i),accent=i==plan.current and gold or muted,action=choose,step=i})
+        end
+    end
+    local function dungeons()
+        mode.label:SetText("Compact")
+        local a=L.atlas(state)
+        if not selected then
+            if not a.zones then list.row({title="Waiting for Questie Journey",sub="Quest lists and entrance pins need Questie.",accent=gold}) end
+            local sets={{"NEAR YOUR LEVEL"},{"LATER"},{"EARLIER"},{"OTHER FACTION CITIES"}}
+            for _,d in ipairs(L.dungeons) do
+                local n=d[4] and d[4]~=a.side and 4 or d[2]>state.level+3 and 2 or d[2]<state.level-7 and 3 or 1
+                local group=sets[n]
+                group[#group+1]=d
+            end
+            for _,group in ipairs(sets) do
+                if #group>1 then list.section(group[1]) end
+                for i=2,#group do
+                    local d=group[i]
+                    local held,done,count=0,0,0
+                    for id in pairs(L.dungeonIDs(a,d[1])) do
+                        count=count+1
+                        if state.quests[id] and not state.quests[id].offer then held=held+1
+                        elseif L.guideDone(id) then done=done+1 end
+                    end
+                    local text=count>0 and ("%d in log · %d done · %d indexed"):format(held,done,count) or "No indexed quests"
+                    list.row({title=d[3],value="~Lv "..d[2],sub=text,action=choose,step=d,accent=held>0 and green or teal})
+                end
+            end
+            return
+        end
+        local p=L.dungeonGuide(state,selected)
+        list.section(p.name,"~Lv "..p.level)
+        local status=not p.loaded and "Waiting for Questie Journey" or #p.quests==0 and "No indexed quests"
+            or p.ready and "Tracked quests prepared" or p.done==#p.quests and "Tracked quests complete" or "Quest checklist"
+        list.row({title=status,sub=("%d held · %d pickups · %d blocked · %d done"):format(p.held,p.pickups,p.blocked,p.done),
+            accent=p.ready and green or gold,help="Based on Questie's indexed quests. Check group, keys, attunements and entrance access separately."})
+        if selected[4] and selected[4]~=a.side then
+            list.row({title="Check faction access",sub="This entrance is in an opposing city.",accent=gold})
+        elseif p.entrance then travelRow("Dungeon entrance",p.entrance,"Pin")
+        else list.row({title="Entrance location unavailable",accent=muted}) end
+        if state.full then list.row({title="Free a quest slot before pickups",accent=gold}) end
+        for _,r in ipairs(p.quests) do
+            local q,spot,parent=r.quest,r.spot,r.parent
+            local text=parent and ("First · "..parent.title.." · "..parent.status) or q.note or r.reason
+            local action,step
+            if spot then
+                text=(text and text.."\n" or "")..spot.pickup.." · "..L.location(spot)
+                if not state.full then action,step=pinGuide,spot end
+            elseif q.active or (parent and parent.active) then
+                for _,v in ipairs(steps or {}) do
+                    if v.id==(parent or q).id and not v.forecast then
+                        if v.pin and not v.quest.failed then action,step=focusStep,v end
+                        text=(text and text.."\n" or "")..(v.detail or v.label)
+                        break
+                    end
+                end
+            elseif q.status=="Locked" then text=text or "Check prerequisites and faction."
+            elseif q.status=="Pick up" then text=text or "No verified starter location." end
+            list.row({title=q.title,value=q.status,sub=text,accent=q.status=="Done" and green or action and teal or muted,
+                step=step,action=action,help=action==pinGuide and "Click to pin the quest giver." or action and "Click to lock the current objective."})
+        end
+    end
+    local function professions()
+        local lines=L.skills(state)
+        local _,class=L.guideRead(UnitClass,"player")
+        mode.label:SetText("Compact")
+        if not selected then
+            for _,group in ipairs({"Your skills","Craft","Gather","Secondary","Rogue"}) do
+                local firstRow=true
+                for _,g in ipairs(L.professions) do
+                    local line=lines[g[1]]
+                    if (line and group=="Your skills") or (not line and group==g[3] and (group~="Rogue" or class=="ROGUE")) then
+                        if firstRow then list.section(group:upper()) firstRow=false end
+                        list.row({title=g[2],value=line and (line.rank.."/"..(line.cap or "?")) or "Browse",action=choose,step=g})
+                    end
+                end
+            end
+            return
+        end
+        local g=selected
+        local p=L.professionGuide(state,g,batch)
+        local recipe=canBatch()
+        if recipe then mode.label:SetText("Batch ×"..batch) end
+        list.section(g[2],p.rank>0 and (p.rank.."/"..(p.cap or "?")) or "Preview")
+        list.row({title=p.nextRank or "Work toward 300",sub=g[4],accent=gold})
+        if p.trainer then travelRow(p.trainer.title,p.trainer,"Pin trainer","Check available ranks with this trainer.") end
+        local function milestone(i)
+            local nextStage=g[i+1]
+            list.row({title=g[i][2],value=g[i][1].."-"..(nextStage and nextStage[1]-1 or 300),
+                accent=i==p.stage and teal or muted})
+        end
+        list.section(p.rank>=300 and "FINAL STAGE" or "CURRENT STAGE")
+        milestone(p.stage)
+        if p.nodes and #p.nodes>0 then
+            list.section("LOCAL LOOP","Possible spawns")
+            for i,spot in ipairs(p.nodes) do
+                travelRow(i..". "..spot.title,spot,"Pin")
+            end
+        end
+        if recipe then
+            list.section("KNOWN RECIPES","Batch ×"..batch)
+            if not p.recipes or #p.recipes==0 then
+                list.row({title="Open your "..g[2].." window",sub="Only learned, non-grey recipes with a readable difficulty appear here."})
+            else
+                for i=1,math.min(5,#p.recipes) do
+                    local r=p.recipes[i]
+                    list.row({title=r.name,value=({"Orange","Yellow","Green"})[r.difficulty+1],
+                        sub=r.materials or "Check reagents in the profession window.",accent=r.missing==0 and green or gold,
+                        help="Bag counts for the selected number of crafts. Skill gains vary. Click Batch to change quantity."})
+                end
+            end
+        end
+        if p.stage<#g then list.section("UP NEXT") for i=p.stage+1,#g do milestone(i) end end
+        if p.stage>5 then list.section("EARLIER") for i=5,p.stage-1 do milestone(i) end end
+    end
+    renderGuides=function(reset)
+        if not state or fighting or InCombatLockdown() then return end
+        for id,b in pairs(tabs) do b.label:SetTextColor(unpack(tab==id and gold or teal)) end
+        title:SetText(({leveling="LEVELING",professions="PROFESSIONS",dungeons="DUNGEONS"})[tab])
+        if tab=="leveling" then levels()
+        elseif tab=="dungeons" then dungeons()
+        else professions() end
+        list.finish(reset)
+    end
+end
+
 do
     panelHeader(routes,"ROUTE")
     local header=line(routes,10,40,234,19,muted)
     local eta=right(routes,245,40,49,19,teal)
-    local hint=line(routes,10,280,199,22,muted)
+    local hint=line(routes,10,280,122,22,muted)
+    local guides=button(routes,137,280,71,"Guides",function() showGuides("leveling") end)
+    tooltip(guides,"Guides","Level 1-60, dungeon quest preparation and professions.")
     local nextZones=button(routes,214,280,80,"Next zones",function() open("next") end)
     tooltip(nextZones,"Smart progression","Compare your route with solo pickups and likely follow-ups by estimated quest XP per hour.")
     local list=panelList(routes,62,211)
@@ -696,14 +922,14 @@ do
             local xp=totals.turns>totals.missing and ((totals.estimate and "~" or "")..totals.xp..(totals.missing>0 and "+" or "").." XP") or "XP ?"
             header:SetText(("%s · %s · %s"):format(quantity(totals.mapped,"stop"),quantity(totals.turns,"hand-in"),xp))
             eta:SetText(duration(totals.mapped>0 and totals.seconds or nil))
-            hint:SetText(("%d/%d routed · %s"):format(totals.measured,totals.mapped,
+            hint:SetText(("%d/%d · %s"):format(totals.measured,totals.mapped,
                 totals.unknown>0 and (totals.unknown.." unplaced") or quantity(totals.flights,"flight")))
         elseif steps.pickups then
             header:SetText("Nearby quest · Empty quest log")
-            hint:SetText(L.db.mode.." resumes on accept.")
+            hint:SetText(L.db.mode.." resumes")
         else
             header:SetText("Nearby steps")
-            hint:SetText("Choose Fastest for travel times.")
+            hint:SetText("Fastest for ETAs")
         end
         local previous
         for i,v in ipairs(steps) do
@@ -743,15 +969,7 @@ do
     line(panel,10,280,284,22,muted):SetText("Quest XP estimates · Click a zone to pin")
     local function rate(n) return ("~%d XP/h"):format(math.floor(n+.5)) end
     local function pinZone(v)
-        if fighting or InCombatLockdown() then return end
-        if marked and not marked.automatic then
-            print("Lantern · Unpin your current location first.")
-            return
-        end
-        if not marked and L.navigationBusy() then print("Lantern · Finish or clear the current journey first.") return end
-        if mark({kind="accept",id=v.id,key=v.id.."/accept/0",title=v.info.name,pin=v.pin,pickup=v.pin.name or "quest giver"}) then
-            compact() refresh()
-        else print("Lantern · Enable Shortest Path Forever or TomTom.") end
+        pinGuide({kind="accept",id=v.id,key=v.id.."/accept/0",title=v.info.name,pin=v.pin,pickup=v.pin.name or "quest giver"})
     end
     renderNext=function(reset)
         if not state or fighting or InCombatLockdown() then return end
@@ -1123,6 +1341,7 @@ local function update()
     local db=L.db
     L.watchObjectives(state)
     steps=L.plan(state,db,chosen,time(),chosen and first and first.pin)
+    steps=L.followChapter(state,steps,db)
     first=steps[1]
     chosen=first and first.key
     syncNavigation(first,state,db)
@@ -1130,7 +1349,8 @@ local function update()
     else L.trackETA(state,first) end
     if chosen then db.previous=chosen end
     renderCard()
-    if view=="route" then renderRoute(false)
+    if view=="guides" then renderGuides(false)
+    elseif view=="route" then renderRoute(false)
     elseif view=="performance" then renderPerformance(false)
     elseif view=="gear" then renderGear(false)
     elseif view=="next" then renderNext(false)
@@ -1141,6 +1361,7 @@ end
 -- In combat only refresh the counter of the last target, without scanning,
 -- navigating or reranking the quest log. Ignore restricted objective data.
 local function combatProgress()
+    if marked and (marked.pickup or marked.caption) then return end
     if not first or first.kind~="do" or not first.index or first.quest.expires then return end
     local objectives=C_QuestLog.GetQuestObjectives(first.id)
     local objective=objectives and objectives[first.index]
@@ -1162,7 +1383,12 @@ local function queue()
 end
 frame:SetScript("OnEvent",function(_,event,...)
     if event~="PLAYER_LOGIN" and not L.db then return end
-    if marked and marked.kind~="trainer" and (event=="QUEST_REMOVED" or event=="QUEST_TURNED_IN" or event=="QUEST_ACCEPTED") then
+    if event=="SKILL_LINES_CHANGED" or event=="TRADE_SKILL_SHOW" or event=="TRADE_SKILL_CLOSE"
+        or event=="TRADE_SKILL_LIST_UPDATE" or event=="BAG_UPDATE_DELAYED" then
+        if view=="guides" and frame:IsShown() and pages.guides.skills then queue() end
+        return
+    end
+    if marked and marked.kind~="trainer" and marked.kind~="guide" and (event=="QUEST_REMOVED" or event=="QUEST_TURNED_IN" or event=="QUEST_ACCEPTED") then
         local id=...
         if id==marked.id and (event~="QUEST_ACCEPTED" or marked.kind=="accept") then
             marked.ended=true -- cleanup on the next out-of-combat refresh
@@ -1232,7 +1458,8 @@ frame:SetScript("OnEvent",function(_,event,...)
 end)
 for _,e in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","QUEST_LOG_UPDATE","QUEST_TURNED_IN",
     "QUEST_ACCEPTED","QUEST_REMOVED","PLAYER_XP_UPDATE","PLAYER_EQUIPMENT_CHANGED","PLAYER_LEVEL_UP","ZONE_CHANGED_NEW_AREA","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED"}) do frame:RegisterEvent(e) end
-for _,event in ipairs({"PLAYER_MONEY","TAXIMAP_OPENED","TAXIMAP_CLOSED","PLAYER_MOUNT_DISPLAY_CHANGED","TRAIT_CONFIG_UPDATED","PLAYER_TALENT_UPDATE"}) do
+for _,event in ipairs({"SKILL_LINES_CHANGED","TRADE_SKILL_SHOW","TRADE_SKILL_CLOSE","TRADE_SKILL_LIST_UPDATE","BAG_UPDATE_DELAYED",
+    "PLAYER_MONEY","TAXIMAP_OPENED","TAXIMAP_CLOSED","PLAYER_MOUNT_DISPLAY_CHANGED","TRAIT_CONFIG_UPDATED","PLAYER_TALENT_UPDATE"}) do
     pcall(frame.RegisterEvent,frame,event)
 end
 SLASH_FOREVERLANTERN1="/lantern"
@@ -1286,6 +1513,9 @@ SlashCmdList.FOREVERLANTERN=function(text)
         if key and (number or value=="auto") and L.setStat(L.db,state and state.profile,key:upper(),number) then
             refresh() open("gear")
         else print("Lantern · /lantern gear INTELLECT 1.2 · Use 0 to 10 or auto.") end
+    elseif text=="guides" or text=="leveling" then showGuides("leveling")
+    elseif text=="dungeons" or text=="dungeon" then showGuides("dungeons")
+    elseif text=="professions" or text=="profession" then showGuides("professions")
     elseif text=="next" then open("next")
     elseif text=="route" then showRoute()
     elseif text=="compact" then compact()
@@ -1295,6 +1525,7 @@ SlashCmdList.FOREVERLANTERN=function(text)
     elseif text=="chat" and linked then open("chat")
     elseif text=="help" then
         print("Lantern · /lantern fastest, xp, items or balanced plans the current log. /lantern route displays every step.")
+        print("/lantern leveling for 1-60, /lantern dungeons for prep, /lantern professions for skill guides.")
         print("/lantern gear for preferences. /lantern performance for XP per hour, activity and ETA errors.")
         print("/lantern next compares nearby quest hubs and follow-ups by estimated XP per hour.")
         print("Solo and Explore also suggest new quests. Click a route step to lock it.")

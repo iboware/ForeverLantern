@@ -2,17 +2,17 @@
 
 ![Forever Lantern — quest planning for WoW Forever](docs/images/lantern.svg)
 
-**0.7.0 · WoW Forever 1.60.1 · Linux and Windows**
+**0.8.0 · WoW Forever 1.60.1 · Linux and Windows**
 
-Restart WoW after updating to 0.7.0 to load the new session module.
+Restart WoW after updating to 0.8.0. Open **Route → Guides** for leveling, dungeon preparation and professions.
 
-[![Download for Windows x64 (ZIP)](docs/images/download-windows.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.7.0/ForeverLantern-0.7.0-windows-x64.zip) &nbsp; [![Download for Linux x64 (ZIP)](docs/images/download-linux.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.7.0/ForeverLantern-0.7.0-linux-x64.zip)
+[![Download for Windows x64 (ZIP)](docs/images/download-windows.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.8.0/ForeverLantern-0.8.0-windows-x64.zip) &nbsp; [![Download for Linux x64 (ZIP)](docs/images/download-linux.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.8.0/ForeverLantern-0.8.0-linux-x64.zip)
 
-[Add-on only](https://github.com/iboware/ForeverLantern/releases/download/v0.7.0/ForeverLantern-0.7.0-addon.zip) · [Desktop installation](#optional-desktop-builds) · [Release notes and checksums](https://github.com/iboware/ForeverLantern/releases/tag/v0.7.0)
+[Add-on only](https://github.com/iboware/ForeverLantern/releases/download/v0.8.0/ForeverLantern-0.8.0-addon.zip) · [Desktop installation](#optional-desktop-builds) · [Release notes and checksums](https://github.com/iboware/ForeverLantern/releases/tag/v0.8.0)
 
 Plan a route through your open quests, from the next objective to the final hand-in. Choose the fastest estimated trip, put XP or gear upgrades first, or balance all three. The guide runs inside WoW without a desktop app or AI account.
 
-[Install](#start-here) · [Controls](#your-guide) · [Session](#session-performance) · [Next zones](#next-zones) · [Assist](#assist) · [Route planning](#plan-your-current-log) · [Experimental chat](#experimental-chat) · [Build and test](#source-and-tests)
+[Install](#start-here) · [Controls](#your-guide) · [Guides](#guides) · [Session](#session-performance) · [Next zones](#next-zones) · [Assist](#assist) · [Route planning](#plan-your-current-log) · [Experimental chat](#experimental-chat) · [Build and test](#source-and-tests)
 
 ![The compact card shows six Dark Enforcers left. Combat mode shows just the counter. Route groups both objectives and the future hand-in under one quest.](docs/images/guide.svg)
 
@@ -22,7 +22,7 @@ Plan a route through your open quests, from the next objective to the final hand
 
 For the in-game guide alone, use the same add-on ZIP on Windows and Linux. If you downloaded a desktop package above, follow the [desktop installation steps](#optional-desktop-builds) instead of steps 1 and 2.
 
-1. Close WoW and download the [add-on ZIP](https://github.com/iboware/ForeverLantern/releases/download/v0.7.0/ForeverLantern-0.7.0-addon.zip).
+1. Close WoW and download the [add-on ZIP](https://github.com/iboware/ForeverLantern/releases/download/v0.8.0/ForeverLantern-0.8.0-addon.zip).
 2. Extract it into `_forever_/Interface/AddOns/`. Check that the file is at `_forever_/Interface/AddOns/ForeverLantern/ForeverLantern.toc`.
 3. Install Questie for map markers. Add Shortest Path Forever for terrain and flights.
 4. Start WoW and type `/lantern show`. Click **Route** to see your full itinerary.
@@ -47,6 +47,32 @@ On each operating system, install the Forever editions of these add-ons separate
 - Click **Yards** in Details or type `/lantern units metric` for metres and kilometres. Click **m / km** or type `/lantern units yards` to switch back. Lantern remembers each character’s choice. This changes only the display in Lantern. Other navigation add-ons have their own units.
 - Open **Settings** from Route, Details or Assist, or type `/lantern settings`. **Back** returns to the previous panel. Adjust **Scale** and **Background** here. **Combat mini** reduces the guide to a single line during combat and restores the previous view afterwards. These settings are saved per character. `/lantern reset` restores the default layout, removes the lock and clears deferrals.
 - `/lantern stats` reports recorded turn-ins, quest XP and the last ten hand-ins. History begins at installation and is saved by WoW per character on logout or UI reload. There is no account-wide or Windows/Linux sync.
+
+## Guides
+
+Choose **Route → Guides** or type `/lantern guides`. Switch between **Level 1-60**, **Dungeons** and **Professions** at the bottom of the panel. **Back** returns to the list or route. Browsing keeps the current waypoint. Select a location to pin it and **Unpin** to resume normal guidance. These tools run locally in both the standalone and desktop editions.
+
+### Leveling
+
+`/lantern leveling` opens the chapter matching your level, with faction-specific starting areas, nearby work and a preview of later chapters. The 14 chapters cover both factions through level 60, including Zephras Isle. The guide uses your current zone and Questie's Journey index to suggest up to six available solo pickups. Earlier hand-ins, level requirements, quest tags and deferrals affect the list. Selecting a pickup pins its starter. After you accept, the normal planner handles objectives and delivery.
+
+**Follow** starts off and is saved per character. Turn it on to look beyond the nearest starter when your log is empty. It leaves local pickups, locked or deferred steps and Log only mode alone. Unconfirmed travel between continents requires manual review. A full log or an active timer pauses pickup suggestions. At level 60 the final chapter remains available for browsing.
+
+The chapter order is a flexible guide. The quests you see depend on Questie, your history and the current game build. If the area has no eligible pickups, check **Next zones** or finish existing chains. No route guarantees enough XP from quests alone.
+
+### Dungeon preparation
+
+`/lantern dungeons` groups 28 dungeons by suggested level. Open one to review your tracked quests, completed hand-ins and missing pickups. A locked quest can show a prerequisite to work on first. Click a mapped pickup to visit its giver, or a mapped active objective to lock that step. Click **Dungeon entrance** to pin the entrance. Check access before traveling to another faction's city.
+
+The checklist uses Questie's character-specific zone groups, including alternate dungeon areas. Quests categorized under another zone or class can be absent. A prepared checklist only describes the indexed quests. Check keys, attunements, group size and entry requirements separately.
+
+### Professions
+
+`/lantern professions` puts learned skills first. Browse 1–300 checkpoints for the twelve professions and, on rogues, Lockpicking. Choose a skill to see your current stage, training reminder and nearest mapped friendly trainer. Confirm that trainer offers the rank you need. For Mining, Herbalism and Lockpicking, a local loop can show up to four possible locations from Questie. The guide cannot see whether a node is active.
+
+Open your profession window to compare up to five known non-grey recipes. **Batch** cycles through 1, 5 and 10 crafts. Lantern checks bags and prioritizes recipes with the smallest material shortfall, then higher skill-up chances. Missing data, alternative reagents and currencies require a manual check. Recipe suggestions are estimates. One craft may give no skill gain. You choose and craft everything yourself.
+
+The guide uses the installed Questie data at runtime. Reference material for the planning ranges includes [zone levels](https://games.gg/world-of-warcraft/guides/wow-forever-zone-levels-where-to-level-at-every-level-1-to-60/), [dungeon levels](https://allthings.how/wow-forever-dungeons-by-level/), [profession ranks](https://www.icy-veins.com/wow-forever/professions-overview/) and [profession guides](https://www.wow-professions.com/forever).
 
 ## Session performance
 
@@ -165,7 +191,7 @@ bash build.sh
 (cd dist && sha256sum --check SHA256SUMS)
 ```
 
-The build script runs the Go tests and all six Lua suites (`guide.lua`, `route.lua`, `advanced.lua`, `coach.lua`, `planning.lua` and `insights.lua`) before creating the portable add-on archive and the Linux and Windows x64 companion archives. The desktop app embeds the Lua source. The offline checks use a synthetic game log, synthetic frames, mocked OAuth and a streamed test response. The optional `tests/window.c` fixture can display the Lua test output in an isolated X server or a Windows test session. Never display synthetic frames over an active game.
+The build script runs the Go tests and all seven Lua suites (`guide.lua`, `route.lua`, `advanced.lua`, `coach.lua`, `planning.lua`, `insights.lua` and `guides.lua`) before creating the portable add-on archive and the Linux and Windows x64 companion archives. The desktop app embeds the Lua source. The offline checks use a synthetic game log, synthetic frames, mocked OAuth and a streamed test response. The optional `tests/window.c` fixture can display the Lua test output in an isolated X server or a Windows test session. Never display synthetic frames over an active game.
 
 To remove, close the game and quit the companion after disconnecting. Remove only `ForeverLantern` and `ForeverLantern_R001` through `ForeverLantern_R096` under this client's Interface/AddOns. Remove the companion executable and its launcher if installed. Local settings are under the operating system's user configuration folder in `ForeverLantern`. WoW keeps per-character progress separately in its own SavedVariables.
 
@@ -176,11 +202,11 @@ To remove, close the game and quit the companion after disconnecting. Remove onl
 Push one new tag on a commit reachable from `main`. For example, after merging the changes and updating your local branch, use the following commands with the next unused version and a real changelog.
 
 ```sh
-git tag -a v0.7.1 -m "Describe the changes for players here"
-git push origin refs/tags/v0.7.1
+git tag -a v0.8.1 -m "Describe the changes for players here"
+git push origin refs/tags/v0.8.1
 ```
 
-- A stable tag such as `v0.7.0` publishes a GitHub release and a CurseForge release. A suffix such as `-beta.1` or `-alpha.1` creates a GitHub prerelease and the matching CurseForge channel.
+- A stable tag such as `v0.8.0` publishes a GitHub release and a CurseForge release. A suffix such as `-beta.1` or `-alpha.1` creates a GitHub prerelease and the matching CurseForge channel.
 - The tag sets the version in the packaged add-on, desktop panel and bundled README. The workflow never commits to `main`. Update the version and download links in the repository README when preparing a stable release. Annotated tag messages supply release notes for both sites. Lightweight tags use recent commit subjects. Keep notes suitable for CurseForge and omit external downloads.
 - GitHub receives the standalone guide, Windows and Linux packages and `SHA256SUMS`. Only the standalone guide with its MIT license goes to [CurseForge](https://www.curseforge.com/wow/addons/forever-lantern). Leave CurseForge automatic packaging off to prevent duplicate uploads.
 - The original repository uses its built-in GitHub token and the Actions secret `CURSEFORGE_TOKEN`. The CurseForge project is `1896006` for WoW Forever 1.60.1. Check the version mapping before supporting a new client.

@@ -4,6 +4,7 @@ load("Spec") load("Travel") load("Rewards")
 load("Hunting") load("Learning") load("Route")
 load("Guide")
 load("World") load("Progression") load("Trainer") load("Session")
+load("Atlas") load("Leveling") load("Professions")
 if not os.getenv("LANTERN_GUIDE_ONLY") then load("Link") end
 local function pin(x,kind,i) return {map=2,x=x,y=.50,kind=kind,index=i,zone="Valley"} end
 local s={x=.5,y=.5,map=2,level=10,w=4000,h=2400,quests={
@@ -654,6 +655,70 @@ assert(L.sessionStats().turns==0 and L.db.turns==1)
 command("compact")
 size(250,108)
 print("PASS · live countdown, gear controls, session dashboard and isolated reset")
+do
+    local oldFaction,oldSkill=UnitFactionGroup,C_SkillInfo
+    local oldTom=TomTom
+    TomTom={AddWaypoint=function(_,map,x) initial=x return {} end,RemoveWaypoint=function() initial=nil end}
+    UnitFactionGroup=function() return "Horde" end
+    C_SkillInfo={GetSkillLineInfoByID=function(id)
+        if id==171 then return {rank=60,maxRank=75,skillID=id,name="Alchemy"} end
+    end}
+    local oldDb,oldZones,oldJourney=modules.QuestieDB,modules.ZoneDB,modules.QuestieJourney
+    modules.QuestieJourney={zoneMap={[2437]={[1234]=true},[17]={[1235]=true}}}
+    modules.QuestieDB={
+        GetQuest=function(id)
+            if id==1234 or id==1235 then return {Id=id,level=10,name="Guide quest "..id,startedBy={{977}}} end
+        end,
+        GetNPC=function(_,id) if id==977 then return {name="Quartermaster",spawns={[17]={{66,50}}}} end end,
+        IsDoable=function(id) return id==1234 or id==1235 end,
+    }
+    modules.ZoneDB={GetUiMapIdByAreaId=function()return 2 end,
+        GetDungeonLocation=function() return {{17,72,50}} end}
+    command("compact")
+    periodic()
+    local original=initial
+    click("Route >")
+    click("Guides")
+    size(304,310)
+    assert(#findLabel("Guide quest 1235")==1)
+    click("Follow · Off")
+    assert(L.db.followLevels)
+    click("Follow · On")
+    assert(not L.db.followLevels)
+    click("Lv 58-59")
+    assert(#findLabel("PREVIEW")==1)
+    click("Return to your level")
+    click("Dungeons")
+    click("Ragefire Chasm")
+    assert(#findLabel("Guide quest 1234")==1 and #findLabel("Dungeon entrance")==1)
+    click("< Back")
+    click("Professions")
+    click("Alchemy")
+    assert(#findLabel("60/75")==1 and #findLabel("Journeyman")==1)
+    click("Batch ×1")
+    assert(#findLabel("Batch ×5")>0)
+    assert(initial==original,"browsing should preserve navigation")
+    command("dungeons")
+    click("Ragefire Chasm")
+    click("Dungeon entrance")
+    size(250,108)
+    assert(#findLabel("Pinned stop")==1 and initial==.72)
+    periodic()
+    assert(initial==.72)
+    click("Unpin")
+    command("professions")
+    assert(#findLabel("YOUR SKILLS")==1)
+    command("leveling")
+    click("Guide quest 1235")
+    assert(#findLabel("Talk to Quartermaster")==1 and initial==.66)
+    click("Unpin")
+    command("compact")
+    modules.QuestieDB,modules.ZoneDB,modules.QuestieJourney=oldDb,oldZones,oldJourney
+    UnitFactionGroup,C_SkillInfo=oldFaction,oldSkill
+    TomTom=oldTom
+    periodic()
+    print("PASS · guides tabs, live level, previews, recipe batch, entrance hold and manual quest pickup")
+end
 for _,choice in ipairs({"XP","Items","Balanced","Explore","Solo","Fastest"}) do
     SlashCmdList.FOREVERLANTERN(choice:lower())
     assert(L.db.mode==choice)
