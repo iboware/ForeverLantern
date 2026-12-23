@@ -4,6 +4,10 @@
 
 **0.4.0 · WoW Forever 1.60.1 · Linux and Windows**
 
+[![Download for Windows x64 (ZIP)](docs/images/download-windows.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.4.0/ForeverLantern-0.4.0-windows-x64.zip) &nbsp; [![Download for Linux x64 (ZIP)](docs/images/download-linux.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.4.0/ForeverLantern-0.4.0-linux-x64.zip)
+
+[Add-on only](https://github.com/iboware/ForeverLantern/releases/download/v0.4.0/ForeverLantern-0.4.0-addon.zip) · [Desktop installation](#optional-desktop-builds) · [Release notes and checksums](https://github.com/iboware/ForeverLantern/releases/tag/v0.4.0)
+
 Plan a route through your open quests, from the next objective to the final hand-in. Choose the fastest estimated trip, put XP or gear upgrades first, or balance all three. The guide runs inside WoW without a desktop app or AI account.
 
 [Install](#start-here) · [Controls](#your-guide) · [Route planning](#plan-your-current-log) · [Experimental chat](#experimental-chat) · [Build and test](#source-and-tests)
@@ -14,12 +18,12 @@ Plan a route through your open quests, from the next objective to the final hand
 
 ## Start here
 
-1. Close WoW. Download the source from **Code → Download ZIP** on GitHub and extract it.
-2. Copy the `addon` folder into `_forever_/Interface/AddOns/` and rename the copy `ForeverLantern`. Check that the file is at `_forever_/Interface/AddOns/ForeverLantern/ForeverLantern.toc`.
+For the in-game guide alone, use the same add-on ZIP on Windows and Linux. If you downloaded a desktop package above, follow the [desktop installation steps](#optional-desktop-builds) instead of steps 1 and 2.
+
+1. Close WoW and download the [add-on ZIP](https://github.com/iboware/ForeverLantern/releases/download/v0.4.0/ForeverLantern-0.4.0-addon.zip).
+2. Extract it into `_forever_/Interface/AddOns/`. Check that the file is at `_forever_/Interface/AddOns/ForeverLantern/ForeverLantern.toc`.
 3. Install Questie for map markers. Add Shortest Path Forever for terrain and flights.
 4. Start WoW and type `/lantern show`. Click **Route** to see your full itinerary.
-
-The source copy includes a dormant desktop link. For a build without the link, extract `ForeverLantern-0.4.0-addon.zip` from your [local build](#source-and-tests) into the same AddOns folder.
 
 ### Map data and navigation
 
@@ -76,7 +80,7 @@ Starting with 0.3.1, the game and companion each start with the link **off**, ev
 
 ### Optional desktop builds
 
-Run `bash build.sh` on Linux as described below. The platform-specific zips in `dist/` include the experimental integration.
+Use the Windows or Linux download at the top of this page, or [build from source](#source-and-tests). Both desktop packages include the optional experimental integration.
 
 **Windows** — Extract the Windows zip. Run **ForeverLantern.exe**. The app opens its control panel in your browser. Close WoW, paste your actual `_forever_` path, for example `D:\BATTLE.NET\World of Warcraft\_forever_`, then choose **Install add-on**. The folder must contain Wow.exe and Interface\AddOns. Start the game again. Use windowed or borderless mode with WoW in front. The executable is an unsigned personal build.
 

@@ -43,7 +43,7 @@ for target, executable in [('windows','ForeverLantern.exe'),('linux','forever-la
     with zipfile.ZipFile(file,'w',compression=zipfile.ZIP_DEFLATED) as z:
         z.write(folder/executable,executable)
         z.write('README.md')
-        for diagram in ('lantern', 'guide', 'details'):
+        for diagram in ('lantern', 'guide', 'details', 'download-windows', 'download-linux'):
             z.write(f'docs/images/{diagram}.svg')
         z.writestr('THIRD-PARTY.txt',licenses)
         if target=='linux': z.write('lantern.svg')
