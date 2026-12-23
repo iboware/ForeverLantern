@@ -61,6 +61,7 @@ Questie=nil;assert(L.plan(L.scan(),db,nil,100)[1].kind=="turn")
 Questie={API={isReady=true}}
 print("PASS · live-style log, Questie pickup and hand-in, log-only fallback")
 
+local periodic
 local now=3
 local cells,display,canvas,scheduled={},nil,nil,nil
 local methods,fonts={},{}
@@ -105,7 +106,7 @@ SlashCmdList={}
 GetTime=function()return now end
 GetServerTime=val(12345678) time=val(120) GetPhysicalScreenSize=val(1280)
 InCombatLockdown=val(false)
-C_Timer={After=function(t,f)f()end,NewTicker=function(t,f) if t==.2 then scheduled=f end return {Cancel=noop} end}
+C_Timer={After=function(t,f)f()end,NewTicker=function(t,f) if t==.2 then scheduled=f elseif t==4 then periodic=f end return {Cancel=noop} end}
 load("Window")
 display.scripts.OnEvent(display,"PLAYER_LOGIN")
 assert(display:IsShown())
@@ -130,14 +131,14 @@ local function findLabel(text)
     end
     return matches
 end
-local function click(name,index)
+local function click(name,index,mouse)
     local n=0
     for _,f in ipairs(findLabel(name)) do
         local b=f.parent
         while b and not b.scripts.OnClick do b=rawget(b,"parent") end
         if b then
             n=n+1
-            if n==(index or 1) then b.scripts.OnClick(b) return end
+            if n==(index or 1) then b.scripts.OnClick(b,mouse or "LeftButton") return end
         end
     end
     error("no click target for "..name)
@@ -158,6 +159,72 @@ display.scripts.OnDragStop(display)
 assert(L.db.position[1]=="TOPLEFT" and L.db.position[3]==114 and L.db.position[4]==-220)
 assert(#findLabel("Kill Dark Enforcer")==1 and #findLabel("2/8 slain")==1)
 assert(#findLabel("900 XP")==0 and #findLabel("The Cult of the Damned")==1)
+-- A manual marker belongs to the clicked objective, not the current winner
+-- of each rerank. Run the actual ticker and quest events with changing pins.
+do
+    local active,adds,removes=nil,0,0
+    TomTom={
+        AddWaypoint=function(_,map,x,y,options)
+            adds=adds+1 active={x=x,opts=options} return active
+        end,
+        RemoveWaypoint=function(_,uid)
+            assert(active==uid) removes=removes+1 active=nil
+        end
+    }
+    click("Waypoint")
+    local original=assert(active)
+    local p=quest.pins[1]
+    p.x=.52
+    periodic()
+    assert(active==original and removes==0,"ticker cleared a manual pin after coordinates changed")
+    assert(original.opts.cleardistance==0)
+    local originalPins=quest.pins
+    quest.pins={}
+    display.scripts.OnEvent(display,"QUEST_LOG_UPDATE")
+    assert(active==original and adds==1 and removes==0,"pin vanished while map data reloaded")
+    quest.pins=originalPins
+    p.x=.82
+    periodic()
+    assert(#findLabel("Kill Dark Neophyte")==1 and active==original)
+    quest.objectives[1].numFulfilled=8
+    periodic()
+    assert(not active and removes==1,"completed objective left stale guidance")
+    quest.objectives[1].numFulfilled=2
+    p.x=.51
+    periodic()
+    click("Waypoint")
+    click("Waypoint",1,"RightButton")
+    assert(not active and removes==2)
+    click("Waypoint")
+    command("details")
+    click("Later")
+    assert(not active and removes==3)
+    command("details")
+    click("Restore")
+    IsShiftKeyDown=val(true)
+    click("Waypoint")
+    assert(active and L.db.autoPin)
+    p.x=.82
+    periodic()
+    assert(active and active.x==.6 and removes==4)
+    click("Auto pin")
+    assert(not active and not L.db.autoPin and removes==5)
+    IsShiftKeyDown=nil
+    p.x=.51
+    periodic()
+    click("Waypoint")
+    display.scripts.OnEvent(display,"QUEST_REMOVED",77)
+    assert(active,"unrelated quest removal cleared the marker")
+    InCombatLockdown=val(true)
+    display.scripts.OnEvent(display,"PLAYER_REGEN_DISABLED")
+    display.scripts.OnEvent(display,"QUEST_REMOVED",11)
+    assert(active,"combat must not cancel navigation")
+    InCombatLockdown=val(false)
+    display.scripts.OnEvent(display,"PLAYER_REGEN_ENABLED")
+    assert(not active and removes==6)
+    TomTom=nil
+    print("PASS · manual waypoint survives reranking and missing pins, auto pin follows the route")
+end
 click("Fastest")
 click("Balanced")
 assert(L.db.mode=="Balanced")

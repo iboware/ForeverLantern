@@ -136,6 +136,20 @@ assert(p[1].id==2 and p[1].trip.mode=="Flight" and p.summary.flights==1)
 assert(L.tripText(p[1])=="Flight" and not navigated)
 assert(L.navigate(p[1]) and navigated)
 L.navigate(nil);assert(not navigated)
+-- Newer providers can keep guidance visible through the interaction at a stop.
+local held
+api.NavigateRoute=function(owner,stops)
+    if owner=="ForeverLantern" and #stops==1 then held=stops[1] end
+    navigated=true
+    return true
+end
+assert(L.navigate(p[1]) and navigated and held and held.hold)
+assert(held.map==p[1].pin.map and held.x==p[1].pin.x and held.y==p[1].pin.y and held.title==p[1].title)
+L.navigate(nil);assert(not navigated)
+api.NavigateRoute=function() return false end
+assert(L.navigate(p[1]) and navigated)
+api.NavigateRoute=nil
+L.navigate(nil);assert(not navigated)
 L.forgetTravel()
 s.quests={turn(1,.65)}
 plan();drain();p=plan()

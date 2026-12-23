@@ -73,7 +73,7 @@ end
 local function tooltip(b,title,body)
     b:SetScript("OnEnter",function(self)
         self.label:SetTextColor(unpack(gold))
-        tip(self,title,body)
+        tip(self,title,type(body)=="function" and body() or body)
     end)
     b:SetScript("OnLeave",function(self)
         self.label:SetTextColor(unpack(teal))
@@ -132,10 +132,13 @@ local function back(parent,name)
     button(parent,10,7,52,"< Back",compact)
     line(parent,70,8,121,21,gold,"GameFontNormal"):SetText(name)
 end
+local function clearWaypoint()
+    if marked then L.navigate(nil) marked=nil end
+end
 local function hide()
     L.db.hidden=true frame:Hide()
     L.forgetTravel()
-    L.navigate(nil) marked=nil
+    clearWaypoint()
     if L.active and L.active() then L.cancel("Stopped waiting.") end
     compact()
 end
@@ -182,9 +185,31 @@ end
 frame:SetScript("OnMouseDown",function() menu:Hide() end)
 local cardMode=modeButton(card,166)
 local routeMode=modeButton(routes,206)
-local function markerKey(v)
+-- Keep a small snapshot, not an entire previous quest scan. A manual click
+-- selects a particular spot even if the optimizer later prefers another one.
+local function mark(v)
+    local p=v.pin
+    local ok=L.navigate(v)
+    marked=ok and {key=v.key,id=v.id,kind=v.kind,index=v.index,map=p.map,x=p.x,y=p.y,
+        title=v.title,location=L.location({pin=p})} or nil
+    return ok
+end
+local function samePlace(v)
     local p=v and v.pin
-    if p then return ("%s/%d/%.4f/%.4f"):format(v.key,p.map,p.x,p.y) end
+    return marked and p and marked.key==v.key and marked.map==p.map
+        and math.abs(marked.x-p.x)<.0001 and math.abs(marked.y-p.y)<.0001
+end
+local function stepEnded(m,s,db)
+    if m.ended or db.later[m.key] then return true end
+    local q=s.quests[m.id]
+    -- Missing pins and incomplete log scans are not completion events.
+    if not q then return false end
+    if m.kind=="accept" then return not q.offer end
+    if q.offer or q.failed then return true end
+    if m.kind=="turn" then return false end
+    local o=q.objectives and q.objectives[m.index]
+    return q.ready or (o and (o.finished or
+        ((o.numRequired or 0)>0 and (o.numFulfilled or 0)>=o.numRequired)))
 end
 -- Objective text can describe an item even when the map pin names a mob.
 -- Prefer the actual log for non-kill tasks and unknown objective formats.
@@ -232,17 +257,26 @@ loc:SetJustifyH("RIGHT")
 local miniName=line(combat,9,5,141,20,white,"GameFontHighlight")
 local miniCount=line(combat,151,5,45,20,teal)
 miniCount:SetJustifyH("RIGHT")
-local waypoint=button(card,10,80,83,"Waypoint",function()
+local waypoint=button(card,10,80,83,"Waypoint",function(_,mouse)
     menu:Hide()
-    if IsShiftKeyDown and IsShiftKeyDown() then
+    if InCombatLockdown() then print("Lantern · Change guidance after combat.") return end
+    if mouse=="RightButton" then
+        L.db.autoPin=false
+        clearWaypoint()
+        refresh()
+    elseif IsShiftKeyDown and IsShiftKeyDown() then
         L.db.autoPin=not L.db.autoPin
-        if not L.db.autoPin then L.navigate(nil) marked=nil end
+        if not L.db.autoPin then clearWaypoint() end
         refresh()
     elseif first and first.pin then
-        if L.navigate(first) then marked=markerKey(first) else print("Lantern · Enable Shortest Path Forever or TomTom.") end
+        if not mark(first) then print("Lantern · Enable Shortest Path Forever or TomTom.") end
     else print("Lantern · No verified coordinates for this step.") end
 end)
-tooltip(waypoint,"Route guidance","Click to mark this step. Shift-click to toggle automatic waypoints.")
+waypoint:RegisterForClicks("LeftButtonUp","RightButtonUp")
+tooltip(waypoint,"Route guidance",function()
+    local current=marked and (marked.title.."  ·  "..marked.location.."\n") or ""
+    return current.."Click to mark this step. Right-click to clear. Shift-click to toggle Auto pin."
+end)
 local function showRoute()
     if view=="route" then compact() else open("route") end
 end
@@ -567,8 +601,8 @@ local function update()
     steps=L.plan(state,db,chosen,time())
     first=steps[1]
     chosen=first and first.key
-    if marked and markerKey(first)~=marked then L.navigate(nil) marked=nil end
-    if db.autoPin and not marked and first and first.pin and L.navigate(first) then marked=markerKey(first) end
+    if marked and stepEnded(marked,state,db) then clearWaypoint() end
+    if db.autoPin and first and first.pin and not samePlace(first) then mark(first) end
     if chosen then db.previous=chosen end
     renderCard()
     if view=="route" then renderRoute(false)
@@ -598,6 +632,12 @@ local function queue()
 end
 frame:SetScript("OnEvent",function(_,event,...)
     if event~="PLAYER_LOGIN" and not L.db then return end
+    if marked and (event=="QUEST_REMOVED" or event=="QUEST_TURNED_IN" or event=="QUEST_ACCEPTED") then
+        local id=...
+        if id==marked.id and (event~="QUEST_ACCEPTED" or marked.kind=="accept") then
+            marked.ended=true -- cleanup on the next out-of-combat refresh
+        end
+    end
     if event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_REGEN_ENABLED" then
         fighting=event=="PLAYER_REGEN_DISABLED"
         layout()
@@ -645,6 +685,7 @@ SlashCmdList.FOREVERLANTERN=function(text)
     if text=="" and frame:IsShown() then hide() return end
     frame:Show() L.db.hidden=false
     if text=="reset" then
+        clearWaypoint()
         L.db.position=nil L.db.scale=nil L.db.opacity=nil L.db.combatMini=nil
         appearance() compact()
         L.db.later={} L.db.focus=nil chosen=nil

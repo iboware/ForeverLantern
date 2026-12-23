@@ -2,7 +2,7 @@
 
 ![Forever Lantern — quest planning for WoW Forever](docs/images/lantern.svg)
 
-**0.4.0 · WoW Forever 1.60.1 · Linux and Windows**
+**0.4.1 · WoW Forever 1.60.1 · Linux and Windows**
 
 [![Download for Windows x64 (ZIP)](docs/images/download-windows.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.4.0/ForeverLantern-0.4.0-windows-x64.zip) &nbsp; [![Download for Linux x64 (ZIP)](docs/images/download-linux.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.4.0/ForeverLantern-0.4.0-linux-x64.zip)
 
@@ -38,7 +38,7 @@ On each operating system, install the Forever editions of these add-ons separate
 - `/lantern show` opens the guide. `/lantern` toggles it. The compact card opens by default with the quest, the immediate task, progress and direction. Drag the title to move it. **Back** or `/lantern compact` returns to the card.
 - Click the mode name to choose a plan directly. **Fastest** is the initial setting. Your selection is saved per character. **Solo** and **Explore** also suggest nearby quests.
 - **Route** or `/lantern route` swaps the card for a scrollable itinerary. Adjacent steps for the same quest share a heading. Times are cumulative. Rewards appear at delivery. **Then turn in** is a preview until the quest is complete. Clicking a preview locks its next unfinished objective. Click any other row to lock that step.
-- **Waypoint** sends the current goal to Shortest Path Forever, with TomTom as a fallback. Shift-click it to toggle **Auto pin**.
+- **Waypoint** sends the selected location to Shortest Path Forever, with TomTom as a fallback. A manual pin stays on that spot through route recalculations until you finish or defer the step. Hover over the button to check the destination. Click again to mark the current suggestion. Right-click to clear guidance and turn off **Auto pin**. Shift-click to toggle **Auto pin**, which follows the first mapped step on the card.
 - **…** or `/lantern details` opens the current task, location, travel notes, reward, XP, talent profile and controls. **Later** defers the current step for ten minutes. **Restore** clears deferrals and unlocks the route. **Log** opens the quest or map. **Ask AI** appears here when the experimental link is enabled.
 - Adjust **Scale** and **Background** in Details. **Combat mini** reduces the guide to a single line during combat and restores the previous view afterwards. These settings are saved per character. `/lantern reset` restores the default layout, removes the lock and clears deferrals.
 - `/lantern stats` reports recorded turn-ins, quest XP and the last ten hand-ins. History begins at installation and is saved by WoW per character on logout or UI reload. There is no account-wide or Windows/Linux sync.
