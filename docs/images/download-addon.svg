@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="216" height="58" viewBox="0 0 216 58" font-family="Arial, Liberation Sans, sans-serif" role="img" aria-labelledby="title">
+<title id="title">Download In-game add-on · Windows + Linux ZIP</title>
+<rect x="0" y="0" width="216" height="58" rx="7" fill="#ffcd79"/>
+<path d="M25 16v16m-7-7 7 7 7-7M15 33v6h20v-6" fill="none" stroke="#142b32" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="50" y="24" font-size="16" fill="#142b32" text-anchor="start" font-weight="bold">In-game add-on</text>
+<text x="50" y="43" font-size="13" fill="#142b32" text-anchor="start">Windows + Linux</text>
+</svg>

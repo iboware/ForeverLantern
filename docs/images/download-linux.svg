@@ -1,11 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="222" height="56" viewBox="0 0 222 56" role="img" aria-labelledby="title">
-  <title id="title">Download for Linux x64 (ZIP)</title>
-  <rect x=".5" y=".5" width="221" height="55" rx="10" fill="#0b202b" stroke="#ffcf7e" stroke-opacity=".65"/>
-  <rect x="10" y="10" width="36" height="36" rx="8" fill="#ffcf7e"/>
-  <path d="M28 18v13m-6-6 6 6 6-6m-15 7v5h18v-5" fill="none" stroke="#0b202b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <g font-family="DejaVu Sans, Arial, sans-serif" font-weight="bold">
-    <text x="58" y="21" font-size="10" letter-spacing="1.2" fill="#ffcf7e">DOWNLOAD</text>
-    <text x="57" y="41" font-size="16" fill="#fff9ee">Linux x64</text>
-    <text x="209" y="21" text-anchor="end" font-size="10" fill="#b9cbd1">ZIP</text>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="216" height="58" viewBox="0 0 216 58" font-family="Arial, Liberation Sans, sans-serif" role="img" aria-labelledby="title">
+<title id="title">Download Linux x64 · Desktop companion ZIP</title>
+<rect x="0" y="0" width="216" height="58" rx="7" fill="#0d2933"/>
+<path d="M25 16v16m-7-7 7 7 7-7M15 33v6h20v-6" fill="none" stroke="#ffd18a" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="50" y="24" font-size="16" fill="#f7f4e9" text-anchor="start" font-weight="bold">Linux x64</text>
+<text x="50" y="43" font-size="13" fill="#add5cf" text-anchor="start">Desktop companion</text>
 </svg>
