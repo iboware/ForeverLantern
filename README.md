@@ -4,9 +4,9 @@
 
 **0.4.1 · WoW Forever 1.60.1 · Linux and Windows**
 
-[![Download for Windows x64 (ZIP)](docs/images/download-windows.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.4.0/ForeverLantern-0.4.0-windows-x64.zip) &nbsp; [![Download for Linux x64 (ZIP)](docs/images/download-linux.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.4.0/ForeverLantern-0.4.0-linux-x64.zip)
+[![Download for Windows x64 (ZIP)](docs/images/download-windows.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.4.1/ForeverLantern-0.4.1-windows-x64.zip) &nbsp; [![Download for Linux x64 (ZIP)](docs/images/download-linux.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.4.1/ForeverLantern-0.4.1-linux-x64.zip)
 
-[Add-on only](https://github.com/iboware/ForeverLantern/releases/download/v0.4.0/ForeverLantern-0.4.0-addon.zip) · [Desktop installation](#optional-desktop-builds) · [Release notes and checksums](https://github.com/iboware/ForeverLantern/releases/tag/v0.4.0)
+[Add-on only](https://github.com/iboware/ForeverLantern/releases/download/v0.4.1/ForeverLantern-0.4.1-addon.zip) · [Desktop installation](#optional-desktop-builds) · [Release notes and checksums](https://github.com/iboware/ForeverLantern/releases/tag/v0.4.1)
 
 Plan a route through your open quests, from the next objective to the final hand-in. Choose the fastest estimated trip, put XP or gear upgrades first, or balance all three. The guide runs inside WoW without a desktop app or AI account.
 
@@ -20,7 +20,7 @@ Plan a route through your open quests, from the next objective to the final hand
 
 For the in-game guide alone, use the same add-on ZIP on Windows and Linux. If you downloaded a desktop package above, follow the [desktop installation steps](#optional-desktop-builds) instead of steps 1 and 2.
 
-1. Close WoW and download the [add-on ZIP](https://github.com/iboware/ForeverLantern/releases/download/v0.4.0/ForeverLantern-0.4.0-addon.zip).
+1. Close WoW and download the [add-on ZIP](https://github.com/iboware/ForeverLantern/releases/download/v0.4.1/ForeverLantern-0.4.1-addon.zip).
 2. Extract it into `_forever_/Interface/AddOns/`. Check that the file is at `_forever_/Interface/AddOns/ForeverLantern/ForeverLantern.toc`.
 3. Install Questie for map markers. Add Shortest Path Forever for terrain and flights.
 4. Start WoW and type `/lantern show`. Click **Route** to see your full itinerary.
@@ -129,8 +129,8 @@ To remove, close the game and quit the companion after disconnecting. Remove onl
 Push one new tag on a commit reachable from `main`. For example, after merging the changes and updating your local branch, use the following commands with the next unused version and a real changelog.
 
 ```sh
-git tag -a v0.4.1 -m "Describe the changes for players here"
-git push origin refs/tags/v0.4.1
+git tag -a v0.4.2 -m "Describe the changes for players here"
+git push origin refs/tags/v0.4.2
 ```
 
 - A stable tag such as `v0.4.1` publishes a GitHub release and a CurseForge release. A suffix such as `-beta.1` or `-alpha.1` creates a GitHub prerelease and the matching CurseForge channel.
