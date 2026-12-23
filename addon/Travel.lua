@@ -184,10 +184,19 @@ function L.providerWaypoint(v)
     local a=api()
     if navigating and a and a.Cancel then pcall(a.Cancel,owner) end
     navigating=false
-    if not (a and a.Navigate and v and v.pin) then return false end
+    if not (a and v and v.pin) then return false end
     local p=v.pin
-    local ok,accepted=pcall(a.Navigate,owner,p.map,p.x,p.y,v.title)
-    navigating=ok and accepted==true
+    -- Reaching a spawn is not the same as finishing its objective. Let the
+    -- quest log release this stop instead of the provider's arrival radius.
+    if a.NavigateRoute then
+        local stop={map=p.map,x=p.x,y=p.y,title=v.title,hold=true}
+        local ok,accepted=pcall(a.NavigateRoute,owner,{stop})
+        navigating=ok and accepted==true
+    end
+    if not navigating and a.Navigate then
+        local ok,accepted=pcall(a.Navigate,owner,p.map,p.x,p.y,v.title)
+        navigating=ok and accepted==true
+    end
     return navigating
 end
 function L.tripText(v)

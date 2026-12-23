@@ -159,7 +159,7 @@ function L.navigate(v)
     local p=v.pin
     if TomTom and TomTom.AddWaypoint then
         marker=safe(TomTom.AddWaypoint,TomTom,p.map,p.x,p.y,
-          {title="Lantern · "..v.title,persistent=false,silent=true,from="Forever Lantern",minimap=true,world=true,crazy=true,cleardistance=14})
+          {title="Lantern · "..v.title,persistent=false,silent=true,from="Forever Lantern",minimap=true,world=true,crazy=true,cleardistance=0})
         if marker then return true end
     end
 end
