@@ -1,5 +1,5 @@
 local L={}
-for _,file in ipairs({"Spec","Travel","Rewards","Learning","Route","Guide","World","Trainer"}) do
+for _,file in ipairs({"Spec","Travel","Rewards","Hunting","Learning","Route","Guide","World","Trainer"}) do
     assert(loadfile("addon/"..file..".lua"))("ForeverLantern",L)
 end
 local s={map=2,level=11,x=.51,y=.5,w=1000,h=800,linked=true,quests={}}

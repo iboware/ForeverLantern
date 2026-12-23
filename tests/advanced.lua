@@ -1,6 +1,6 @@
 local L={}
 local function load(name) assert(loadfile("addon/"..name..".lua"))("ForeverLantern",L) end
-for _,file in ipairs({"Spec","Travel","Rewards","Learning","Route","Guide","World"}) do load(file) end
+for _,file in ipairs({"Spec","Travel","Rewards","Hunting","Learning","Route","Guide","World"}) do load(file) end
 local time=100
 GetTime=function()return time end
 local code="WARLOCK"

@@ -128,7 +128,8 @@ function L.scan()
     local count,total=Q.GetNumQuestLogEntries()
     s.total=total or count
     local capacity=safe(Q.GetMaxNumQuestsCanAccept)
-    s.full=s.total and s.total>=(capacity and capacity>0 and capacity or 25)
+    s.freeSlots=math.max(0,(capacity and capacity>0 and capacity or 25)-(s.total or 0))
+    s.full=s.freeSlots==0
     for i=1,count or 0 do
         local v=safe(Q.GetInfo,i)
         if v and not v.isHeader and v.questID and v.questID>0 and not v.isHidden then

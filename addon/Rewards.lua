@@ -66,6 +66,7 @@ local function inspect(info,i,id,optional,cache)
             count=count,choice=optional,level=level,delta=diff,points=points,value=value}
 end
 function L.rewards(q,xpDB,cache)
+    q.money=number(read(GetQuestLogRewardMoney,q.id))
     q.xp=number(read(GetQuestLogRewardXP,q.id))
     if not q.xp and xpDB then
         local estimate=number(read(xpDB.GetQuestLogRewardXP,xpDB,q.id,false))

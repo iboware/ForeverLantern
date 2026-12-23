@@ -2,15 +2,15 @@
 
 ![Forever Lantern — quest planning for WoW Forever](docs/images/lantern.svg)
 
-**0.5.0 · WoW Forever 1.60.1 · Linux and Windows**
+**0.6.0 · WoW Forever 1.60.1 · Linux and Windows**
 
-[![Download for Windows x64 (ZIP)](docs/images/download-windows.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.5.0/ForeverLantern-0.5.0-windows-x64.zip) &nbsp; [![Download for Linux x64 (ZIP)](docs/images/download-linux.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.5.0/ForeverLantern-0.5.0-linux-x64.zip)
+[![Download for Windows x64 (ZIP)](docs/images/download-windows.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.6.0/ForeverLantern-0.6.0-windows-x64.zip) &nbsp; [![Download for Linux x64 (ZIP)](docs/images/download-linux.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.6.0/ForeverLantern-0.6.0-linux-x64.zip)
 
-[Add-on only](https://github.com/iboware/ForeverLantern/releases/download/v0.5.0/ForeverLantern-0.5.0-addon.zip) · [Desktop installation](#optional-desktop-builds) · [Release notes and checksums](https://github.com/iboware/ForeverLantern/releases/tag/v0.5.0)
+[Add-on only](https://github.com/iboware/ForeverLantern/releases/download/v0.6.0/ForeverLantern-0.6.0-addon.zip) · [Desktop installation](#optional-desktop-builds) · [Release notes and checksums](https://github.com/iboware/ForeverLantern/releases/tag/v0.6.0)
 
 Plan a route through your open quests, from the next objective to the final hand-in. Choose the fastest estimated trip, put XP or gear upgrades first, or balance all three. The guide runs inside WoW without a desktop app or AI account.
 
-[Install](#start-here) · [Controls](#your-guide) · [Assist](#assist) · [Route planning](#plan-your-current-log) · [Experimental chat](#experimental-chat) · [Build and test](#source-and-tests)
+[Install](#start-here) · [Controls](#your-guide) · [Next zones](#next-zones) · [Assist](#assist) · [Route planning](#plan-your-current-log) · [Experimental chat](#experimental-chat) · [Build and test](#source-and-tests)
 
 ![The compact card shows six Dark Enforcers left. Combat mode shows just the counter. Route groups both objectives and the future hand-in under one quest.](docs/images/guide.svg)
 
@@ -20,7 +20,7 @@ Plan a route through your open quests, from the next objective to the final hand
 
 For the in-game guide alone, use the same add-on ZIP on Windows and Linux. If you downloaded a desktop package above, follow the [desktop installation steps](#optional-desktop-builds) instead of steps 1 and 2.
 
-1. Close WoW and download the [add-on ZIP](https://github.com/iboware/ForeverLantern/releases/download/v0.5.0/ForeverLantern-0.5.0-addon.zip).
+1. Close WoW and download the [add-on ZIP](https://github.com/iboware/ForeverLantern/releases/download/v0.6.0/ForeverLantern-0.6.0-addon.zip).
 2. Extract it into `_forever_/Interface/AddOns/`. Check that the file is at `_forever_/Interface/AddOns/ForeverLantern/ForeverLantern.toc`.
 3. Install Questie for map markers. Add Shortest Path Forever for terrain and flights.
 4. Start WoW and type `/lantern show`. Click **Route** to see your full itinerary.
@@ -46,6 +46,14 @@ On each operating system, install the Forever editions of these add-ons separate
 - Open **Settings** from Route, Details or Assist, or type `/lantern settings`. **Back** returns to the previous panel. Adjust **Scale** and **Background** here. **Combat mini** reduces the guide to a single line during combat and restores the previous view afterwards. These settings are saved per character. `/lantern reset` restores the default layout, removes the lock and clears deferrals.
 - `/lantern stats` reports recorded turn-ins, quest XP and the last ten hand-ins. History begins at installation and is saved by WoW per character on logout or UI reload. There is no account-wide or Windows/Linux sync.
 
+## Next zones
+
+Choose **Route → Next zones** or type `/lantern next`. Compare the estimated quest XP per hour of your mapped route with nearby groups of new quests. Hover over a zone for its proposed pickups and follow-ups. Click it to pin the first quest giver immediately. **Unpin** returns to the current plan. If Lantern suggests finishing a few steps first, complete those before pinning. Opening the panel keeps your current route and navigation intact.
+
+- **Smart Progression** checks Questie's visible solo NPC offers on your continent, up to 14,000 yards away and from six levels below to two above yours. It compares up to six maps and eight eligible offers per map. A stop can bundle up to three pickups within 250 yards, limited by free log slots. Unpriced XP, deferred pickups, group content and known unreachable trips are skipped.
+- A direct follow-up is a forecast. Questie must report a matching unmet prerequisite and no other unmet requirements. The estimate credits it only when the hand-in NPC also starts the next quest. Possible unlocks for the first twelve stops of your existing route appear separately. A short detour through an upcoming hand-in appears when it improves a pickup plan by at least 5% within the first five stops.
+- Rates count quest rewards at your current level. Kill XP is excluded. The comparison with your current route requires known XP and a fully mapped itinerary. Before acceptance, objective counts and paths are uncertain. Each offer includes at least 75 seconds for local travel, increased for longer known hand-ins, and at least 105 seconds for work. A monster objective models eight kills at your estimated pace, an item objective 150 seconds and other objectives 75 seconds each. Shortest Path Forever can refine travel to the first pickup. Actual leveling speed will vary.
+
 ## Assist
 
 Open **… → Assist** or type `/lantern assist` to see the nearest class trainer and spell list. Hover over a spell to check the source and requirements. **Settings** contains the three switches below. They start on and are saved per character. These features run locally without the desktop app.
@@ -54,7 +62,11 @@ Open **… → Assist** or type `/lantern assist` to see the nearest class train
 - **Learning** adjusts the planner after three timed solo kills of a creature or five readable loot checks for a creature and quest item. Details shows your observed pace and drop rate separately from the estimates used for routing. Switching learning off pauses both collection and use. In **Settings**, click **Forget samples** twice within five seconds to clear the data.
 - **Level alerts** gives a short, out-of-combat reminder. Use `/lantern trainer` for the spell list, last observed prices and nearest known class trainer by straight-line distance. **Pin trainer** temporarily overrides automatic quest markers until you clear it or visit a class trainer. It requires a navigation provider. Questie supplies trainer locations.
 
+**Smart Economy** compares your wallet with the last listed prices, counting the cheapest affordable ranks first. **Training budget** compares stopping now with visiting after each of the next five mapped steps. It weighs extra travel, an earlier visit, known hand-in money and usable gear upgrades. A detour over two minutes suggests waiting. Amounts earned from future hand-ins only count after the modeled delivery. Unknown prices and unverified ranks are excluded. Your nearest trainer may have a different selection. Buying, choosing rewards and pinning a trainer always require your input.
+
 Open your class trainer with unlearned ranks visible to refresh the list. **Available now** shows lessons marked available at the last visit. **Check with trainer** separates unverified suggestions and unmet requirements. **Next unlock** groups the next known level. Prices use the last observed cost. A dash means the cost is unknown. **Spellbook** and **Estimate** use the spellbook and a partial list of class spells. The list can miss ranks or show a spell with additional requirements. Lantern never changes trainer filters or buys spells.
+
+**Adaptive Hunting** temporarily favors other spawns around a recent solo kill. The first estimate is 30 seconds minus travel and elapsed time. If only a loot position is available, the wait penalty is capped at 20 seconds. A visible living creature of the same type clears the penalty. With enemy nameplates on, two observed returns after a visible gap let Lantern use your average for that creature. Wandering mobs and other players can affect the estimate. Leaving the patch or losing observation interrupts learning. The 32 most recent sites expire within five minutes and stay in memory only. Saved return times are aggregates for up to 128 creature types. The **Learning** and **Forget samples** controls also cover these observations.
 
 Learning measures time from entering combat to a confirmed death of the same target. It skips groups, target changes, fights outside 1–120 seconds and unreadable events. Loot requires a readable source and at least one loot slot. Empty corpses are excluded, so the observed rate can be biased. Lantern blends those observations with Questie rates when available. It keeps per-character aggregates for up to 128 creature types and 128 creature/item pairs, gradually discounting older observations after 40 samples per entry. Individual fights and corpse IDs are never saved.
 
@@ -133,7 +145,7 @@ bash build.sh
 (cd dist && sha256sum --check SHA256SUMS)
 ```
 
-The build script runs the Go tests and all four Lua suites (`guide.lua`, `route.lua`, `advanced.lua` and `coach.lua`) before creating the portable add-on archive and the Linux and Windows x64 companion archives. The desktop app embeds the Lua source. The offline checks use a synthetic game log, synthetic frames, mocked OAuth and a streamed test response. The optional `tests/window.c` fixture can display the Lua test output in an isolated X server or a Windows test session. Never display synthetic frames over an active game.
+The build script runs the Go tests and all five Lua suites (`guide.lua`, `route.lua`, `advanced.lua`, `coach.lua` and `planning.lua`) before creating the portable add-on archive and the Linux and Windows x64 companion archives. The desktop app embeds the Lua source. The offline checks use a synthetic game log, synthetic frames, mocked OAuth and a streamed test response. The optional `tests/window.c` fixture can display the Lua test output in an isolated X server or a Windows test session. Never display synthetic frames over an active game.
 
 To remove, close the game and quit the companion after disconnecting. Remove only `ForeverLantern` and `ForeverLantern_R001` through `ForeverLantern_R096` under this client's Interface/AddOns. Remove the companion executable and its launcher if installed. Local settings are under the operating system's user configuration folder in `ForeverLantern`. WoW keeps per-character progress separately in its own SavedVariables.
 
@@ -144,11 +156,11 @@ To remove, close the game and quit the companion after disconnecting. Remove onl
 Push one new tag on a commit reachable from `main`. For example, after merging the changes and updating your local branch, use the following commands with the next unused version and a real changelog.
 
 ```sh
-git tag -a v0.5.1 -m "Describe the changes for players here"
-git push origin refs/tags/v0.5.1
+git tag -a v0.6.1 -m "Describe the changes for players here"
+git push origin refs/tags/v0.6.1
 ```
 
-- A stable tag such as `v0.5.0` publishes a GitHub release and a CurseForge release. A suffix such as `-beta.1` or `-alpha.1` creates a GitHub prerelease and the matching CurseForge channel.
+- A stable tag such as `v0.6.0` publishes a GitHub release and a CurseForge release. A suffix such as `-beta.1` or `-alpha.1` creates a GitHub prerelease and the matching CurseForge channel.
 - The tag sets the version in the packaged add-on, desktop panel and bundled README. The workflow never commits to `main`. Update the version and download links in the repository README when preparing a stable release. Annotated tag messages supply release notes for both sites. Lightweight tags use recent commit subjects. Keep notes suitable for CurseForge and omit external downloads.
 - GitHub receives the standalone guide, Windows and Linux packages and `SHA256SUMS`. Only the standalone guide with its MIT license goes to [CurseForge](https://www.curseforge.com/wow/addons/forever-lantern). Leave CurseForge automatic packaging off to prevent duplicate uploads.
 - The original repository uses its built-in GitHub token and the Actions secret `CURSEFORGE_TOKEN`. The CurseForge project is `1896006` for WoW Forever 1.60.1. Check the version mapping before supporting a new client.
