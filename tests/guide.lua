@@ -1,9 +1,9 @@
 local L={}
 local function load(name) assert(loadfile("addon/"..name..".lua"))("ForeverLantern",L) end
 load("Spec") load("Travel") load("Rewards")
-load("Route")
+load("Learning") load("Route")
 load("Guide")
-load("World")
+load("World") load("Trainer")
 if not os.getenv("LANTERN_GUIDE_ONLY") then load("Link") end
 local function pin(x,kind,i) return {map=2,x=x,y=.50,kind=kind,index=i,zone="Valley"} end
 local s={x=.5,y=.5,map=2,level=10,w=4000,h=2400,quests={
@@ -43,7 +43,7 @@ UnitLevel=val(10) UnitClass=val("Priest") GetRealZoneText=val("Test vale")
 UnitXP=val(999) UnitXPMax=val(3000)
 local pins={}
 local function add(id,kind,name,x)
- pins[{data={Id=id,Type=kind,Name=name,QuestData={name="Beta",level=10},ObjectiveIndex=1,ObjectiveData=kind=="do" and {} or nil}}]={x=x,y=.5,instanceID=1}
+ pins[{data={Id=id,Type=kind,Name=name,QuestData={name="Beta",level=10},ObjectiveIndex=1,ObjectiveTargetId=55,ObjectiveData=kind=="do" and {Type="item",Id=20} or nil}}]={x=x,y=.5,instanceID=1}
 end
 add(7,"do","Wolf",.502) add(7,"complete","Hunter",.504) add(12,"available","Scout",.56)
 Questie={API={isReady=true}}
@@ -55,20 +55,24 @@ db.mode="Solo";L.db=db
 local scanned=L.scan()
 local path=L.plan(scanned,db,nil,100)
 assert(scanned.linked and #path==2 and path[1].pin.name=="Wolf")
+assert(path[1].pin.npc==55 and path[1].pin.item==20)
 ready=true;path=L.plan(L.scan(),db,nil,100)
 assert(path[1].kind=="turn" and path[1].pin.name=="Hunter")
 Questie=nil;assert(L.plan(L.scan(),db,nil,100)[1].kind=="turn")
 Questie={API={isReady=true}}
 print("PASS · live-style log, Questie pickup and hand-in, log-only fallback")
 
-local periodic
+local periodic,proximity
 local now=3
 local cells,display,canvas,scheduled={},nil,nil,nil
 local methods,fonts={},{}
 function methods:SetShown(on)self.visible=on end
 function methods:SetSize(w,h)self.w=w self.h=h end
 function methods:SetHeight(h)self.h=h end
-function methods:SetPoint(a,owner,b,x,y) self.anchor={a,owner,b,x,y} end
+function methods:SetPoint(a,owner,b,x,y)
+ if type(owner)=="number" then x,y,owner,b=owner,b,self.parent,a end
+ self.anchor={a,owner,b,x,y}
+end
 function methods:SetScale(scale) self.scale=scale end
 function methods:GetEffectiveScale()return rawget(self,"scale") or 1 end
 function methods:GetLeft()return 114 end
@@ -86,8 +90,18 @@ function methods:Show()self.visible=true end
 function methods:Hide()self.visible=false end
 function methods:IsShown()return self.visible end
 function methods:GetWidth()return 1280 end
-function methods:GetStringHeight()return 35 end
+function methods:GetStringWidth()
+    local t=(rawget(self,"text") or ""):gsub("|T.-|t","@@")
+    return #t*6
+end
+function methods:GetStringHeight()
+    return math.max(1,math.ceil(self:GetStringWidth()/math.max(1,self.w)))*13
+end
+function methods:SetTexture(t) self.texture=t self.parent.icon=self end
+function methods:SetDesaturated(v) self.desat=v end
 function methods:SetText(t)self.text=t end
+function methods:SetWordWrap(wrap)self.wrap=wrap end
+function methods:SetJustifyH(side)self.align=side end
 function methods:CreateFontString()local f=obj(self) fonts[#fonts+1]=f return f end
 function methods:CreateTexture(_,layer)
  local t=obj(self)
@@ -106,9 +120,14 @@ SlashCmdList={}
 GetTime=function()return now end
 GetServerTime=val(12345678) time=val(120) GetPhysicalScreenSize=val(1280)
 InCombatLockdown=val(false)
-C_Timer={After=function(t,f)f()end,NewTicker=function(t,f) if t==.2 then scheduled=f elseif t==4 then periodic=f end return {Cancel=noop} end}
+C_Timer={After=function(t,f)f()end,NewTicker=function(t,f) if t==.2 then scheduled=f elseif t==.5 then proximity=f elseif t==4 then periodic=f end return {Cancel=noop} end}
+local initial
+TomTom={AddWaypoint=function(_,map,x) initial=x return {} end,
+    RemoveWaypoint=function() initial=nil end}
 load("Window")
 display.scripts.OnEvent(display,"PLAYER_LOGIN")
+assert(initial==.504,"first login should navigate without a click")
+
 assert(display:IsShown())
 display.scripts.OnEvent(display,"QUEST_LOG_UPDATE")
 display.scripts.OnEvent(display,"QUEST_TURNED_IN",987,210)
@@ -145,7 +164,56 @@ local function click(name,index,mouse)
 end
 local command=SlashCmdList.FOREVERLANTERN
 size(250,108)
+assert(L.db.autoPin and #findLabel("Pause")==1)
 local scan,objectives=L.scan,C_QuestLog.GetQuestObjectives
+-- Empty log on a new character, then the first acceptance. Exercise the
+-- Questie adapter, planner and compact card together with the real ticker.
+do
+    local count=C_QuestLog.GetNumQuestLogEntries
+    local original=pins
+    ready=false
+    pins={}
+    C_QuestLog.GetNumQuestLogEntries=function() return 0,0 end
+    command("xp")
+    assert(not initial)
+    TomTom=nil
+    assert(#findLabel("Pick up a quest")==1 and #findLabel("Find a yellow !")==1)
+    local function offer(id,name,x,kind,hard)
+        pins[{data={Id=id,Type="available",Name=name,StarterType=kind,StarterInDungeon=hard,
+            QuestData={name="Quest "..id,level=1}}}]={x=x,y=.5,instanceID=1}
+    end
+    offer(30,"Object",.5001,"Object")
+    offer(31,"Group",.5002,nil,true)
+    offer(32,"Distant",.65)
+    periodic()
+    assert(#findLabel("Pick up a quest")==1)
+    offer(7,"Kaltunk",.502)
+    offer(9,"Other NPC",.54,"NPC")
+    for _,mode in ipairs({"XP","Fastest","Balanced","Items"}) do
+        command(mode:lower())
+        assert(L.db.mode==mode and #findLabel("Talk to Kaltunk")==1)
+        local suggestions=L.plan(L.scan(),L.db,nil,120)
+        assert(suggestions.pickups and #suggestions==1 and not suggestions.summary)
+    end
+    command("xp")
+    click("Route >")
+    assert(#findLabel("XP resumes")==1)
+    click("Accept")
+    assert(L.db.focus=="7/accept/0")
+    C_QuestLog.GetNumQuestLogEntries=count
+    add(7,"do","Wolf",.55)
+    display.scripts.OnEvent(display,"QUEST_ACCEPTED",7)
+    assert(not L.db.focus and L.db.mode=="XP" and #findLabel("Bring hide")==1)
+    command("details")
+    click("Later")
+    assert(#findLabel("Steps deferred")==1 and #findLabel("Talk to Other NPC")==0)
+    command("details")
+    click("Restore")
+    pins=original
+    ready=true
+    command("fastest")
+    print("PASS · empty log, nearby Questie starter, automatic return to XP and deferred log")
+end
 local quest={id=11,title="The Cult of the Damned",xp=900,level=12,
     objectives={{text="2/8 Dark Enforcer slain",type="monster",numRequired=8,numFulfilled=2},
                 {text="0/8 Dark Neophyte slain",type="monster",numRequired=8,numFulfilled=0}},
@@ -188,7 +256,9 @@ do
             assert(active==uid) removes=removes+1 active=nil
         end
     }
-    click("Waypoint")
+    click("Pause")
+    assert(not L.db.autoPin and not active)
+    click("Pin")
     local original=assert(active)
     local p=quest.pins[1]
     p.x=.52
@@ -209,27 +279,27 @@ do
     quest.objectives[1].numFulfilled=2
     p.x=.51
     periodic()
-    click("Waypoint")
-    click("Waypoint",1,"RightButton")
+    click("Pin")
+    click("Unpin",1,"RightButton")
     assert(not active and removes==2)
-    click("Waypoint")
+    click("Pin")
     command("details")
     click("Later")
     assert(not active and removes==3)
     command("details")
     click("Restore")
     IsShiftKeyDown=val(true)
-    click("Waypoint")
+    click("Pin")
     assert(active and L.db.autoPin)
     p.x=.82
     periodic()
     assert(active and active.x==.6 and removes==4)
-    click("Auto pin")
+    click("Pin")
     assert(not active and not L.db.autoPin and removes==5)
     IsShiftKeyDown=nil
     p.x=.51
     periodic()
-    click("Waypoint")
+    click("Pin")
     display.scripts.OnEvent(display,"QUEST_REMOVED",77)
     assert(active,"unrelated quest removal cleared the marker")
     InCombatLockdown=val(true)
@@ -239,18 +309,153 @@ do
     InCombatLockdown=val(false)
     display.scripts.OnEvent(display,"PLAYER_REGEN_ENABLED")
     assert(not active and removes==6)
+    local locate=L.nearestTrainer
+    L.nearestTrainer=function() return {kind="trainer",title="Trainer",id=11,key="trainer/11",pin=pin(.72,"trainer")} end
+    L.db.autoPin=true
+    command("trainer")
+    click("Pin trainer")
+    periodic()
+    display.scripts.OnEvent(display,"QUEST_REMOVED",11)
+    assert(active and active.x==.72)
+    L.nearestTrainer=locate
+    periodic()
+    click("Clear trainer")
+    assert(active and active.x==.51)
+    command("compact")
+    IsShiftKeyDown=val(true)
+    click("Pin")
+    IsShiftKeyDown=nil
+    assert(not active and not L.db.autoPin)
+    local arrow,foreign
+    TomTom.RegisterCallback=function(_,event,fn) assert(event=="ArrowTargetChanged") arrow=fn end
+    TomTom.IsCrazyArrowEmpty=function() return not foreign and not active end
+    L.watchArrow()
+    foreign={}
+    arrow("ArrowTargetChanged",foreign)
+    click("Resume")
+    assert(L.db.autoPin and not active)
+    foreign=nil
+    arrow("ArrowTargetChanged",nil)
+    periodic()
+    assert(active and active.x==.51)
+    arrow("ArrowTargetChanged",active)
+    periodic()
+    assert(active)
+    foreign={}
+    arrow("ArrowTargetChanged",foreign)
+    periodic()
+    assert(not active and L.db.autoPin)
+    click("Pause")
+    arrow("ArrowTargetChanged",nil)
     TomTom=nil
-    print("PASS · manual waypoint survives reranking and missing pins, auto pin follows the route")
+    print("PASS · external TomTom target takes priority")
+    print("PASS · manual waypoint survives reranking and missing pins, automatic navigation follows the route")
+end
+-- Automatic guidance must be passive while another owner is active, even
+-- during route calculations. The simulated provider has one shared route.
+do
+    local owner,stop,starts,clears="External",nil,0,0
+    local api={version=2,minor=18,PlanRoute=noop}
+    ShortestPathForever={API=api}
+    api.JourneyState=function() return {busy=owner~=nil,owner=owner} end
+    api.CurrentStop=function(name) if owner==name then return 1 end return nil,"none" end
+    api.NavigateRoute=function(name,stops)
+        assert(not InCombatLockdown() and not owner and name=="ForeverLantern")
+        starts=starts+1 owner=name stop=stops[1]
+        return true
+    end
+    api.Cancel=function(name)
+        assert(not InCombatLockdown() and name=="ForeverLantern")
+        if name==owner then owner=nil stop=nil clears=clears+1 end
+    end
+    click("Resume")
+    periodic()
+    assert(owner=="External" and starts==0)
+    owner=nil
+    C_Map.GetUserWaypoint=val({uiMapID=1})
+    periodic()
+    assert(starts==0)
+    C_Map.GetUserWaypoint=nil
+    periodic()
+    assert(starts==1 and stop.x==.51 and stop.hold)
+    periodic()
+    assert(starts==1 and clears==0)
+    local current=L.scan
+    local position=.5
+    local hbd={GetPlayerZonePosition=function() return position,.5,2 end}
+    L.scan=function() local st=current() st.x=position st.hbd=hbd return st end
+    periodic()
+    position=.508
+    proximity()
+    assert(not stop and clears==1 and #findLabel("Kill Dark Enforcer")==1)
+    position=.506
+    proximity()
+    assert(not stop and starts==1)
+    position=.50
+    proximity()
+    assert(starts==2 and stop.x==.51)
+    click("Pin")
+    position=.508
+    periodic()
+    assert(stop.x==.51 and starts==2 and #findLabel("Unpin")==1)
+    local p=quest.pins[1]
+    p.x=.82
+    periodic()
+    assert(stop.x==.51 and #findLabel("Kill Dark Neophyte")==1)
+    click("Unpin")
+    assert(stop.x==.6 and starts==3)
+    InCombatLockdown=val(true)
+    display.scripts.OnEvent(display,"PLAYER_REGEN_DISABLED")
+    p.x=.51
+    position=.5
+    periodic()
+    display.scripts.OnEvent(display,"QUEST_LOG_UPDATE")
+    assert(stop.x==.6 and starts==3)
+    InCombatLockdown=val(false)
+    display.scripts.OnEvent(display,"PLAYER_REGEN_ENABLED")
+    assert(stop.x==.51 and starts==4)
+    command("pause")
+    assert(not owner and not L.db.autoPin)
+    periodic()
+    assert(not owner)
+    command("resume")
+    assert(owner and starts==5)
+    owner="External"
+    periodic()
+    assert(owner=="External" and starts==5)
+    owner=nil
+    periodic()
+    assert(starts==6 and stop.x==.51)
+    quest.ready=true
+    periodic()
+    assert(stop.x==.65)
+    InCombatLockdown=val(true)
+    display.scripts.OnEvent(display,"PLAYER_REGEN_DISABLED")
+    command("")
+    assert(stop and not display:IsShown())
+    InCombatLockdown=val(false)
+    display.scripts.OnEvent(display,"PLAYER_REGEN_ENABLED")
+    assert(not stop)
+    quest.ready=nil
+    L.scan=current
+    ShortestPathForever=nil
+    L.forgetTravel()
+    command("compact")
+    print("PASS · auto navigation, arrival and departure, manual hold, combat, pause, hand-in and other owners")
 end
 click("Fastest")
 click("Balanced")
 assert(L.db.mode=="Balanced")
 click("Route >")
-size(290,278)
+size(304,310)
 assert(#findLabel("The Cult of the Damned")==1 and #findLabel("900 XP")==2) -- total and one delivery
 assert(#findLabel("3 stops · 1 hand-in · 900 XP")==1)
 assert(#findLabel("Dark Neophyte")==1 and #findLabel("Then turn in")==1)
 assert(display.anchor[4]==114 and display.anchor[5]==-220)
+click("Settings")
+assert(#findLabel("SETTINGS")==1)
+click("< Back")
+assert(#findLabel("Then turn in")==1)
 local planSteps=L.plan
 L.plan=function(...)
     local planned=planSteps(...)
@@ -259,7 +464,11 @@ L.plan=function(...)
 end
 display.scripts.OnEvent(display,"QUEST_LOG_UPDATE")
 assert(#findLabel("The Cult of the Damned")==2 and #findLabel("Another quest")==1)
-assert(#findLabel("3  Dark Neophyte")==1 and #findLabel("4  Then turn in")==1)
+local function numbered(name,number)
+    local row=findLabel(name)[1].parent
+    for _,f in ipairs(findLabel(number)) do if f.parent==row and f.text==number then return true end end
+end
+assert(numbered("Dark Neophyte","3") and numbered("Then turn in","4"))
 L.plan=planSteps
 display.scripts.OnEvent(display,"QUEST_LOG_UPDATE")
 assert(#findLabel("The Cult of the Damned")==1 and #findLabel("Another quest")==0)
@@ -271,12 +480,20 @@ display.scripts.OnEvent(display,"QUEST_LOG_UPDATE")
 assert(#findLabel("3/8")==1)
 InCombatLockdown=val(false)
 display.scripts.OnEvent(display,"PLAYER_REGEN_ENABLED")
-size(290,278)
+size(304,310)
 click("Then turn in")
 size(250,108)
 assert(L.db.focus=="11/do/1")
 click("...")
 size(304,310)
+quest.best={name="Frost Gloves",points=6.5,choice=true,icon=1234}
+periodic()
+assert(#findLabel("REWARD")==1 and #findLabel("900 XP")==1)
+assert(findLabel("Frost Gloves")[1].parent.icon.texture==1234 and findLabel("+6.5 pts")[1].align=="RIGHT")
+quest.best=nil
+periodic()
+assert(#findLabel("Frost Gloves")==0 and #findLabel("+6.5 pts")==0)
+click("Settings")
 click("Combat mini")
 assert(L.db.combatMini==false)
 display.scripts.OnEvent(display,"PLAYER_REGEN_DISABLED")
@@ -287,6 +504,7 @@ click("-",2)
 assert(L.db.scale==105 and L.db.opacity==90)
 assert(math.abs(display.anchor[4]*display.scale-114)<.01)
 assert(math.abs(display.anchor[5]*display.scale+220)<.01)
+click("< Back")
 click("Unlock")
 size(250,108)
 assert(not L.db.focus)
@@ -297,6 +515,66 @@ command("details")
 click("Restore")
 assert(not next(L.db.later))
 assert(L.location({pin={zone="Other",x=.5,y=.6},dist=200}):match("200 yd"))
+command("details")
+click("Assist")
+size(304,310)
+do
+    assert(#findLabel("No outstanding lessons")==1 and #findLabel("Forget samples")==0)
+    local prior=L.scan
+    L.scan=function() local st=prior() st.level=2 return st end
+    C_Spell={GetSpellTexture=function(id) if type(id)=="number" then return id+100 end end}
+    C_CurrencyInfo={GetCoinTextureString=function(n) return n==10 and "10|Tcopper|t" or "1|Tsilver|t" end}
+    L.db.lessons={
+        rock={name="Rockbiter Weapon",rank=1,spell=8017,level=1,cost=10,available=true},
+        earth={name="Earth Shock",rank=1,spell=8042,level=4,cost=100},
+        late={name="Later spell",rank=1,level=8,cost=200},
+    }
+    periodic()
+    assert(#findLabel("AVAILABLE NOW")==1 and #findLabel("NEXT UNLOCK")==1)
+    assert(#findLabel("Level 4")==1 and #findLabel("Later spell")==0)
+    local price=findLabel("10|Tcopper|t")[1]
+    local spell=findLabel("Rockbiter Weapon")[1]
+    local future=findLabel("Earth Shock")[1]
+    assert(price.align=="RIGHT" and price.wrap==false and price.parent==spell.parent)
+    assert(spell.parent.icon.texture==8117 and not spell.parent.icon.desat)
+    assert(future.parent.icon.desat and future.parent.icon.texture==8142)
+    assert(findLabel("1|Tsilver|t")[1].parent==future.parent)
+    assert(spell.anchor[4]+spell.w<283-price.w-7)
+    L.db.lessons.rock.name=string.rep("Long spell name ",13)
+    L.db.lessons.rock.available=false
+    periodic()
+    assert(#findLabel("AVAILABLE NOW")==0 and #findLabel("CHECK WITH TRAINER")==1)
+    local long=findLabel("Long spell name")[1]
+    assert(long.h>16 and long.parent.h>=long.h+15 and long.parent==price.parent)
+    local scroller=long.parent.parent.parent
+    scroller.scripts.OnMouseWheel(scroller,-1)
+    assert(scroller.scroll>0)
+    periodic()
+    assert(scroller.scroll>0)
+    L.scan=prior L.db.lessons=nil C_Spell=nil C_CurrencyInfo=nil
+    periodic()
+    assert(scroller.scroll==0 and #findLabel("Earth Shock")==0)
+    print("PASS · trainer groups, live icons and currency, aligned prices, long spell rows, scrolling and recycled frames")
+end
+click("Settings")
+click("Learning")
+click("Steady route")
+click("Level alerts")
+assert(L.db.learning==false and L.db.steady==false and L.db.reminders==false)
+L.db.samples={kills={[9]={n=5,sum=45}}}
+click("Forget samples")
+assert(L.db.samples)
+click("Click to confirm")
+assert(not L.db.samples)
+click("Learning")
+click("Steady route")
+click("Level alerts")
+assert(L.db.learning and L.db.steady and L.db.reminders)
+click("< Back")
+assert(#findLabel("ASSIST")==1)
+click("< Back")
+size(250,108)
+print("PASS · Assist settings, explicit reset, trainer pin overrides automatic navigation until cleared")
 command("reset")
 assert(L.db.scale==nil and L.db.combatMini==nil and L.db.turns==1)
 L.scan=scan

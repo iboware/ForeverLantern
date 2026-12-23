@@ -1,6 +1,6 @@
 local _,L=...
--- Optional provider, loaded separately. Only the user's Waypoint / Auto pin
--- calls navigate. Cost probes have their own owner and do not change guidance.
+-- Only the navigation controls and automatic guidance call NavigateRoute.
+-- Travel estimates never change the active journey.
 local owner="ForeverLantern"
 local cache,queue,pending={}, {}, {}
 local active,generation,prune=nil,0,0
@@ -180,6 +180,28 @@ function L.queueTravel(s,jobs,order)
     L.pumpTravel()
 end
 local navigating=false
+-- Called only before starting automatic guidance, after releasing our old
+-- marker. A paused or still planning journey may also belong to the player.
+function L.providerBusy()
+    local a=api()
+    if not a then return false end
+    if a.JourneyState then
+        local ok,state=pcall(a.JourneyState)
+        return not ok or not state or state.busy or state.blocked
+    end
+    if a.Active then
+        local ok,active=pcall(a.Active)
+        return not ok or active
+    end
+    return false
+end
+function L.providerLost()
+    local a=api()
+    if navigating and a and a.CurrentStop then
+        local ok,index,reason=pcall(a.CurrentStop,owner)
+        return ok and not index and reason~="loading"
+    end
+end
 function L.providerWaypoint(v)
     local a=api()
     if navigating and a and a.Cancel then pcall(a.Cancel,owner) end
@@ -206,8 +228,11 @@ function L.tripText(v)
     if v.trip then
         bits[1]=v.trip.mode=="Walk" and (v.trip.terrain and "Terrain" or "Walk estimate") or v.trip.mode
     end
-    if v.kills and v.pin and v.pin.chance then
-        bits[#bits+1]=("%.1f%% drop · ~%.1f kills"):format(v.pin.chance,v.kills)
+    local chance=v.chance or (v.pin and v.pin.chance)
+    if v.kills and chance then
+        bits[#bits+1]=("%.1f%% drop · ~%.1f kills"):format(chance,v.kills)
     end
+    if v.times then bits[#bits+1]=("Your pace · %d kills"):format(v.times) end
+    if v.drops then bits[#bits+1]=("Blended · %d loot checks"):format(v.drops) end
     return table.concat(bits," · ")
 end

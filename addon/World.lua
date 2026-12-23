@@ -50,16 +50,22 @@ local function addDestinations(s,db,h,zoneDB)
         end
     end
 end
+L.questModule=module
 -- Only pair an objective's required item with the NPC on this pin.
 -- Questie rates are percentages, and a missing record is not a zero.
-function L.dropChance(db,data)
+local function sourceIDs(data)
     local objective=data.ObjectiveData
-    if not (db and objective and objective.Type=="item" and type(objective.Id)=="number"
+    if not (objective and (objective.Type=="monster" or (objective.Type=="item" and type(objective.Id)=="number"))
         and type(data.ObjectiveTargetId)=="number" and data.ObjectiveTargetId>0) then return end
     local entry=objective.spawnList and objective.spawnList[data.AlreadySpawnedId or data.ObjectiveTargetId]
     if entry and (entry.Type=="object" or entry.IsObject or
         (entry.TooltipKey and entry.TooltipKey~="m_"..data.ObjectiveTargetId)) then return end
-    local result=safe(db.GetItemDroprate,objective.Id,data.ObjectiveTargetId)
+    return data.ObjectiveTargetId,objective.Type=="item" and objective.Id or nil
+end
+function L.dropChance(db,data)
+    local npc,item=sourceIDs(data)
+    if not (db and item) then return end
+    local result=safe(db.GetItemDroprate,item,npc)
     local pct=type(result)=="table" and result[1] or result
     if type(pct)=="number" and pct>0 and pct<=100 then return pct end
 end
@@ -99,7 +105,9 @@ local function loadPins(s)
                     if q and (not pickup or q.offer) then
                         if not q.offer and db and q.hard==nil then q.hard=safe(db.IsGroupQuest,id) or safe(db.IsDungeonQuest,id) or false end
                         local mi = map~=s.map and safe(C_Map.GetMapInfo,map)
-                        q.pins[#q.pins+1]={map=map,x=x,y=y,kind=kind,index=data.ObjectiveIndex,
+                        local npc,item=sourceIDs(data)
+                        q.pins[#q.pins+1]={map=map,x=x,y=y,kind=kind,index=data.ObjectiveIndex,npc=npc,item=item,
+                            starter=data.StarterType,
                             chance=L.dropChance(db,data),wx=p.x,wy=p.y,inst=p.instanceID,name=data.Name,zone=mi and mi.name or s.zone}
                     end
                 end
@@ -118,9 +126,9 @@ function L.scan()
     local pos=s.map and safe(C_Map.GetPlayerMapPosition,s.map,"player")
     if pos then s.x,s.y=pos:GetXY() end
     local count,total=Q.GetNumQuestLogEntries()
-    s.total=total or 0
+    s.total=total or count
     local capacity=safe(Q.GetMaxNumQuestsCanAccept)
-    s.full=s.total>=(capacity and capacity>0 and capacity or 25)
+    s.full=s.total and s.total>=(capacity and capacity>0 and capacity or 25)
     for i=1,count or 0 do
         local v=safe(Q.GetInfo,i)
         if v and not v.isHeader and v.questID and v.questID>0 and not v.isHidden then
@@ -159,8 +167,28 @@ function L.location(v)
     return ("%s  %.1f, %.1f"):format(p.zone or "",p.x*100,p.y*100) ..
         (v.dist and ("  ·  %s%s"):format(v.heading and (v.heading.."  ") or "",L.distanceText(v.dist)) or "")
 end
-local marker
+local marker,arrow
+function L.watchArrow()
+    if TomTom and TomTom.RegisterCallback then
+        pcall(TomTom.RegisterCallback,L,"ArrowTargetChanged",function(_,uid) arrow=uid end)
+    end
+end
+function L.navigationBusy()
+    if L.providerBusy() or safe(C_Map and C_Map.GetUserWaypoint) then return true end
+    if TomTom and TomTom.IsCrazyArrowEmpty then
+        return safe(TomTom.IsCrazyArrowEmpty,TomTom)==false
+    end
+    return false
+end
+function L.navigationLost()
+    if marker then
+        if arrow and arrow~=marker then return true end
+        return TomTom and safe(TomTom.IsValidWaypoint,TomTom,marker)==false
+    end
+    return L.providerLost()
+end
 function L.navigate(v)
+    if InCombatLockdown and InCombatLockdown() then return end
     if marker and TomTom then safe(TomTom.RemoveWaypoint,TomTom,marker) end
     marker=nil
     if L.providerWaypoint(v) then return true end

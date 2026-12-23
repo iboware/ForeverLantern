@@ -19,18 +19,20 @@ local function direction(s,p,d)
     return ({"N","NE","E","SE","S","SW","W","NW"})[octant+1]
 end
 -- Portable baseline in seconds. No hidden map distances or guessed transports.
-local function work(v,p)
+local function work(v,p,db)
     if v.kind=="turn" then return 6 end
     local o=v.objective or {}
     local left=max(1,(o.numRequired or 1)-(o.numFulfilled or 0))
-    if p and p.chance and p.chance>0 then
-        local kills=left*100/p.chance
-        return kills*14*(v.quest.hard and 1.8 or 1),kills
+    local pace,chance,times,drops=L.personal(db,p,14*(v.quest.hard and 1.8 or 1))
+    if chance and chance>0 then
+        local kills=left*100/chance
+        return kills*pace,kills,chance,times,drops
     end
-    local seconds=({monster=14,item=19,object=9,event=30})[o.type] or 15
+    if o.type=="monster" then return min(100,left)*pace,nil,nil,times end
+    local seconds=({item=19,object=9,event=30})[o.type] or 15
     return min(100,left)*seconds*(v.quest.hard and 1.8 or 1)
 end
-local function choices(s,v)
+local function choices(s,v,db)
     local out={}
     for _,p in ipairs(v.quest.pins or {}) do
         if p.kind==v.kind and (v.kind=="turn" or p.index==v.index or (not p.index and v.index==1)) then
@@ -41,9 +43,9 @@ local function choices(s,v)
             elseif not d and not sec then
                 L.requestTrip(s,s,p,12)
             else
-                local effort,kills=work(v,p)
+                local effort,kills,chance,times,drops=work(v,p,db)
                 local walk=sec or d/(s.speed or 7)
-                out[#out+1]={pin=p,range=d,seconds=walk,work=effort,kills=kills,priority=walk+effort}
+                out[#out+1]={pin=p,range=d,seconds=walk,work=effort,kills=kills,chance=chance,times=times,drops=drops,priority=walk+effort}
             end
         end
     end
@@ -57,7 +59,7 @@ local function choices(s,v)
     for _,a in ipairs(out) do
         local keep=true
         for _,b in ipairs(unique) do
-            if a.pin.chance==b.pin.chance and (yards(s,a.pin,b.pin) or math.huge)<15 then keep=false break end
+            if a.chance==b.chance and (yards(s,a.pin,b.pin) or math.huge)<15 then keep=false break end
         end
         if keep then unique[#unique+1]=a end
         if #unique>=6 then break end
@@ -67,7 +69,7 @@ end
 local function tasks(s,steps,db,now)
     local jobs,other,groups={},{},{}
     local function add(v)
-        v.points=choices(s,v)
+        v.points=choices(s,v,db)
         if #v.points==0 then
             if v.unreachable then v.pin,v.heading,v.dist=nil,nil,nil end
             if not v.forecast then other[#other+1]=v end
@@ -250,7 +252,7 @@ local function improve(jobs,source,leg,weight,lock)
     end
     return order
 end
-function L.route(s,steps,db,now)
+function L.route(s,steps,db,now,current,previousPin)
     L.prepareTravel(s)
     local jobs,other=tasks(s,steps,db,now)
     local weight=weights(jobs,db.mode)
@@ -260,9 +262,30 @@ function L.route(s,steps,db,now)
         if v.key==db.focus and not v.forecast then lock=i end
         for _,p in ipairs(v.points) do count=count+1 p.serial=count end
     end
+    -- Only charge the search for changing the first instruction. The reported
+    -- travel and ETA below always use the physical leg, never this preference.
+    if current and db.steady~=false and not db.focus then
+        local keep,spot
+        for _,v in ipairs(jobs) do
+            if v.key==current and not v.forecast then
+                keep=v
+                for _,p in ipairs(v.points) do
+                    if previousPin and (yards(s,previousPin,p.pin) or math.huge)<3 then spot=p break end
+                end
+                break
+            end
+        end
+        if keep then
+            for _,v in ipairs(jobs) do
+                for _,p in ipairs(v.points) do
+                    p.switch=v~=keep and 12 or (spot and p~=spot and 6 or 0)
+                end
+            end
+        end
+    end
     local cache={}
     local function leg(a,b)
-        if a==source then return b.seconds end
+        if a==source then return b.seconds+(b.switch or 0) end
         local k=a.serial*(count+1)+b.serial
         if not cache[k] then
             local d=yards(s,a.pin,b.pin)
@@ -287,7 +310,8 @@ function L.route(s,steps,db,now)
         v.pin,v.dist=p.pin,p.range
         v.heading=direction(s,v.pin,v.dist)
         v.work,v.kills=p.work,p.kills
-        local travel=leg(prev,p)
+        v.chance,v.times,v.drops=p.chance,p.times,p.drops
+        local travel=prev==source and p.seconds or leg(prev,p)
         local _,trip=L.travelCost(s,prev.pin,p.pin)
         if trip and trip.blocked then
             blocked=true

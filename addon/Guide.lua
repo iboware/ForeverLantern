@@ -11,37 +11,52 @@ local function angle(a,b,w,h)
     local octant = math.floor(math.atan2(x, -y)*4/math.pi+.5)%8
     return ({"N","NE","E","SE","S","SW","W","NW"})[octant+1]
 end
-function L.plan(s, db, current, now)
+function L.plan(s, db, current, now, previousPin)
     local steps, known = {}, {}
-    local routing=L.routeModes[db.mode]
+    -- Suggest a starter only for a genuinely empty log. A nonempty log may
+    -- have no visible steps while loading, or after the player chose Later.
+    local mode=db.mode
+    local pickups=L.routeModes[mode] and mode~="Log only" and s.total==0
+    if pickups then
+        for _,q in pairs(s.quests) do
+            if not q.offer then pickups=false break end
+        end
+    end
+    if pickups then mode="Solo" end
+    local routing=L.routeModes[mode]
     local function stage(q,kind,i,obj)
         local k = q.id.."/"..kind.."/"..i
         known[k] = true
         if db.later[k] and db.later[k]>now then return end
         local gap = (q.level or 0) - s.level
         if kind=="accept" and (q.blocked or s.full or gap>3 or
-            (db.mode=="Solo" and (q.hard or gap>2)) or
+            (mode=="Solo" and (q.hard or gap>2)) or
             routing) then return end
-        local best, range
+        local best, range, bestCost
         for _,p in ipairs(q.pins or {}) do
-            if p.kind==kind and (kind~="do" or p.index==i or (p.index==nil and i==1)) then
+            local eligible=not pickups or (s.x and s.y and p.map==s.map and (not p.starter or p.starter=="NPC"))
+            if eligible and p.kind==kind and (kind~="do" or p.index==i or (p.index==nil and i==1)) then
                 local d = p.map==s.map and s.x and distance(s,p,s.w,s.h) or 90000
-                if not range or d<range then best,range=p,d end
+                local cost=d
+                if not routing and db.steady~=false and current==k and previousPin and previousPin.map==p.map
+                    and distance(previousPin,p,s.w,s.h)<3 then cost=d-42 end
+                if not bestCost or cost<bestCost then best,range,bestCost=p,d,cost end
             end
         end
         if kind=="accept" and (not best or best.map~=s.map) then return end
+        if pickups and range>350 then return end
         local here = best and best.map==s.map
         local d = here and s.x and range or nil
         local score = d or (here and 500 or best and 5400 or 3600)
         if kind=="turn" then score=score-160
         else
-            if kind=="accept" then score=score+(db.mode=="Explore" and -60 or 140) end
+            if kind=="accept" then score=score+(mode=="Explore" and -60 or 140) end
             if obj and (obj.numFulfilled or 0)>0 then score=score-100 end
             if gap>1 then score=score+(gap-1)*300 end
-            if q.hard and db.mode=="Solo" then score=score+2800 end
+            if q.hard and mode=="Solo" then score=score+2800 end
             if kind=="accept" and q.level and q.level>0 and gap < -5 then score=score+800 end
         end
-        if current==k then score=score-225 end
+        if current==k and db.steady~=false then score=score-84 end
         local label = kind=="accept" and "Accept" or kind=="turn" and "Turn in" or "Objective"
         local detail = obj and obj.text or nil
         if not detail or detail=="" then
@@ -84,7 +99,16 @@ function L.plan(s, db, current, now)
             if current==b.key then return false end
             return a.key<b.key
         end)
-        return L.route(s,steps,db,now)
+        return L.route(s,steps,db,now,current,previousPin)
+    end
+    if pickups then
+        -- Show one nearby NPC, without ranking unaccepted quests as XP payouts.
+        local best
+        for _,v in ipairs(steps) do
+            if v.key==db.focus then best=v break end
+            if not best or v.score<best.score or (v.score==best.score and v.id<best.id) then best=v end
+        end
+        return {best,pickups=true}
     end
     for _,step in ipairs(steps) do
         if step.pin and step.pin.map==s.map then
