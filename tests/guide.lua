@@ -3,7 +3,7 @@ local function load(name) assert(loadfile("addon/"..name..".lua"))("ForeverLante
 load("Spec") load("Travel") load("Rewards")
 load("Hunting") load("Learning") load("Route")
 load("Guide")
-load("World") load("Progression") load("Trainer")
+load("World") load("Progression") load("Trainer") load("Session")
 if not os.getenv("LANTERN_GUIDE_ONLY") then load("Link") end
 local function pin(x,kind,i) return {map=2,x=x,y=.50,kind=kind,index=i,zone="Valley"} end
 local s={x=.5,y=.5,map=2,level=10,w=4000,h=2400,quests={
@@ -62,7 +62,7 @@ Questie=nil;assert(L.plan(L.scan(),db,nil,100)[1].kind=="turn")
 Questie={API={isReady=true}}
 print("PASS · live-style log, Questie pickup and hand-in, log-only fallback")
 
-local periodic,proximity
+local periodic,proximity,sessionTicker
 local now=3
 local cells,display,canvas,scheduled={},nil,nil,nil
 local methods,fonts={},{}
@@ -120,7 +120,7 @@ SlashCmdList={}
 GetTime=function()return now end
 GetServerTime=val(12345678) time=val(120) GetPhysicalScreenSize=val(1280)
 InCombatLockdown=val(false)
-C_Timer={After=function(t,f)f()end,NewTicker=function(t,f) if t==.2 then scheduled=f elseif t==.5 then proximity=f elseif t==4 then periodic=f end return {Cancel=noop} end}
+C_Timer={After=function(t,f)f()end,NewTicker=function(t,f) if t==.2 then scheduled=f elseif t==.5 then proximity=f elseif t==1 then sessionTicker=f elseif t==4 then periodic=f end return {Cancel=noop} end}
 local initial
 TomTom={AddWaypoint=function(_,map,x) initial=x return {} end,
     RemoveWaypoint=function() initial=nil end}
@@ -623,6 +623,37 @@ SlashCmdList.FOREVERLANTERN("spec 2")
 assert(L.db.tree==2 and L.profile(L.db).name=="Holy")
 SlashCmdList.FOREVERLANTERN("spec auto")
 assert(not L.db.tree and L.profile(L.db).source=="default")
+C_QuestLog.GetQuestTimers=function() return {{questID=7,questTimer=600}} end
+command("compact")
+periodic()
+sessionTicker()
+assert(#findLabel("10:00 left")>0)
+now=now+1 sessionTicker()
+assert(#findLabel("9:59 left")>0)
+now=now-1
+C_QuestLog.GetQuestTimers=nil
+periodic()
+command("gear")
+size(304,310)
+local function intellect() return L.profile(L.db).weights.INTELLECT end
+local base=intellect()
+click("Intellect")
+assert(math.abs(intellect()-base-.1)<.001)
+click("Intellect",1,"RightButton")
+assert(intellect()==base)
+command("gear INTELLECT 1.75")
+assert(intellect()==1.75)
+command("gear INTELLECT auto")
+assert(intellect()==base and not L.profile(L.db).custom.INTELLECT)
+click("Session")
+sessionTicker()
+assert(#findLabel("XP per hour")==1)
+click("Reset session")
+click("Click to reset")
+assert(L.sessionStats().turns==0 and L.db.turns==1)
+command("compact")
+size(250,108)
+print("PASS · live countdown, gear controls, session dashboard and isolated reset")
 for _,choice in ipairs({"XP","Items","Balanced","Explore","Solo","Fastest"}) do
     SlashCmdList.FOREVERLANTERN(choice:lower())
     assert(L.db.mode==choice)

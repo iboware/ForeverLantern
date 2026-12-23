@@ -33,7 +33,7 @@ function L.plan(s, db, current, now, previousPin)
             (mode=="Solo" and (q.hard or gap>2)) or
             routing) then return end
         local best, range, bestCost
-        for _,p in ipairs(q.pins or {}) do
+        for _,p in ipairs(not q.failed and q.pins or {}) do
             local eligible=not pickups or (s.x and s.y and p.map==s.map and (not p.starter or p.starter=="NPC"))
             if eligible and p.kind==kind and (kind~="do" or p.index==i or (p.index==nil and i==1)) then
                 local d = p.map==s.map and s.x and distance(s,p,s.w,s.h) or 90000
@@ -129,11 +129,14 @@ function L.plan(s, db, current, now, previousPin)
     table.sort(steps,function(a,b)
         if a.key==db.focus then return b.key~=db.focus end
         if b.key==db.focus then return false end
+        local ta,tb=a.quest.timer or math.huge,b.quest.timer or math.huge
+        if ta~=tb then return ta<tb end
         if a.score==b.score then return a.key<b.key end
         return a.score<b.score
     end)
     -- Present a short route, selecting nearby follow-ups before a long detour.
     for i=2,math.min(3,#steps) do
+        if steps[i].quest.timer then break end
         local prev=steps[i-1].pin
         if prev and prev.map==s.map then
             local best,cost=i,math.huge

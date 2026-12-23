@@ -93,6 +93,28 @@ local travel=L.travelCost
 L.travelCost=function(_,_,p) if p.map==1 then return nil,{blocked=true} end end
 assert(#zones()==1 and zones()[1].map==2)
 L.travelCost=travel
+local across=add(50,3400,3,2000)
+icons[across].instanceID=2
+assert(#zones()==2)
+local callback
+ShortestPathForever={API={version=2,minor=18,PlanRoute=function(_,from,to,cb)
+    if to.map==3 then callback=cb else cb({seconds=10,legs={}}) end
+    return function() end
+end}}
+assert(#zones()==2)
+L.pumpTravel() L.pumpTravel()
+assert(callback and #zones()==2)
+callback({seconds=120,legs={{mode="zeppelin",seconds=120}}})
+local acrossPlan=zones()
+assert(#acrossPlan==3 and acrossPlan[1].first.via=="Zeppelin")
+s.quests[51]={timer=100}
+assert(#zones()==0 and L.progression(s,steps).reason:find("timed"))
+s.quests[51]=nil
+L.forgetTravel()
+ShortestPathForever=nil
+L.prepareTravel(s)
+icons[across]=nil
+print("PASS · remote zone waits for confirmed transport and yields to active timers")
 Questie=nil
 assert(#zones()==0 and next(s.quests)==nil and not db.focus)
 print("PASS · zone comparison, chain eligibility, direct pickup, exclusions, capacity, blocked travel and route prefix")

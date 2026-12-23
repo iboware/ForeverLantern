@@ -87,7 +87,7 @@ local bg=frame:CreateTexture(nil,"BACKGROUND",nil,-8)
 bg:SetAllPoints()
 local rim=rect(frame,0,0,250,2,.81,.56,.22)
 local state,steps,chosen,first,sessionTurns,marked
-local refresh,edit,renderRoute,renderDetails,renderAssist,renderSettings,renderNext
+local refresh,edit,renderRoute,renderDetails,renderAssist,renderSettings,renderNext,renderPerformance,renderGear
 local linked,fighting=false,false
 local view="card"
 local pages={}
@@ -127,6 +127,8 @@ local function open(id)
     view=id
     layout()
     if id=="route" then renderRoute(true)
+    elseif id=="performance" then renderPerformance(true)
+    elseif id=="gear" then renderGear(true)
     elseif id=="next" then renderNext(true)
     elseif id=="details" then renderDetails()
     elseif id=="assist" then renderAssist()
@@ -149,6 +151,7 @@ local function hide()
     L.db.hidden=true frame:Hide()
     L.stopFight()
     L.clearHunt()
+    L.stopClock() L.stopGear() L.traceTravel()
     L.forgetTravel()
     clearWaypoint()
     if L.active and L.active() then L.cancel("Stopped waiting.") end
@@ -297,7 +300,7 @@ end
 local function bearing(v)
     if v.unreachable then return "No path" end
     if not v.pin then return "Check log" end
-    if v.trip and v.trip.mode=="Flight" then return "Flight" end
+    if v.trip and v.trip.mode~="Walk" then return v.trip.mode end
     if v.heading=="Here" then return "Here" end
     if v.heading and v.dist then return ("%s  %s"):format(v.heading,L.distanceText(v.dist)) end
     return v.pin.zone or "See map"
@@ -355,7 +358,31 @@ local function emptyGuide()
     if state.total==0 then return "Pick up a quest","Find a yellow !" end
     return "No open steps","Try Solo or Explore"
 end
+local function clockText(seconds)
+    seconds=math.max(0,math.floor(seconds+.5))
+    if seconds>=3600 then return ("%dh %02dm"):format(math.floor(seconds/3600),math.floor(seconds/60)%60) end
+    return ("%d:%02d"):format(math.floor(seconds/60),seconds%60)
+end
+local function timerText(v,short)
+    if not v or not v.quest.expires then return end
+    local left=math.max(0,math.ceil(v.quest.expires-GetTime()))
+    if left<=0 then return "Check timer" end
+    local label=clockText(left)
+    if not v.slack then return label.." left" end
+    if short then return label..(v.slack<0 and " · At risk" or " left") end
+    return label.." left · "..clockText(math.abs(v.slack))..(v.slack<0 and " short" or " spare")
+end
+local function renderTimer()
+    if not first or (marked and marked.pickup) then return end
+    local t=timerText(first,true)
+    if t then
+        countText:SetText(t)
+        countText:SetTextColor(unpack(first.slack and first.slack<0 and {1,.45,.32} or gold))
+        miniCount:SetText(clockText(first.quest.expires-GetTime()))
+    end
+end
 local function renderCard()
+    countText:SetTextColor(unpack(muted))
     cardMode.label:SetText(L.db.mode)
     routeMode.label:SetText(L.db.mode)
     waypoint.label:SetText(marked and not marked.automatic and "Unpin" or "Pin")
@@ -375,6 +402,7 @@ local function renderCard()
         loc:SetText(bearing(first))
         miniName:SetText(short or (first.kind=="do" and text) or (first.pin and first.pin.name) or first.title)
         miniCount:SetText(progress(first.objective) or first.label)
+        renderTimer()
     else
         local action,help=emptyGuide()
         title:SetText("Forever Lantern")
@@ -446,7 +474,10 @@ local function panelList(parent,top,height)
         r.value=right(b,0,0,110,18,teal)
         r.value:ClearAllPoints()
         r.value:SetPoint("TOPRIGHT",b,"TOPRIGHT",-7,-5)
-        b:SetScript("OnClick",function() if r.data.action then r.data.action(r.data.step) end end)
+        b:RegisterForClicks("LeftButtonUp","RightButtonUp")
+        b:SetScript("OnClick",function(_,mouse)
+            if r.data and r.data.action and (mouse~="RightButton" or parent==pages.gear.panel) then r.data.action(r.data.step,mouse) end
+        end)
         b:SetScript("OnEnter",function(self)
             if not r.data.help then return end
             r.bg:SetAlpha(1)
@@ -538,6 +569,100 @@ end
 local function quantity(n,noun)
     return n.." "..noun..(n==1 and "" or "s")
 end
+do
+    local panel=page("performance",304,310)
+    panelHeader(panel,"SESSION")
+    local list=panelList(panel,39,234)
+    rect(panel,10,276,284,1,.19,.28,.31)
+    local confirm=0
+    local reset=button(panel,178,280,116,"Reset session",function()
+        if confirm>GetTime() then L.resetSession() confirm=0 refresh() else confirm=GetTime()+5 end
+        renderPerformance(false)
+    end)
+    button(panel,10,280,78,"Gear",function() open("gear") end)
+    button(panel,95,280,77,"Route",function() open("route") end)
+    renderPerformance=function(top)
+        local m=L.sessionStats()
+        reset.label:SetText(confirm>GetTime() and "Click to reset" or "Reset session")
+        list.row({title="XP per hour",value=m.elapsed>=10 and ("%.0f"):format(m.rate) or "Measuring",
+            sub=("%d XP gained · %s · %s"):format(m.xp,quantity(m.turns,"hand-in"),clockText(m.elapsed)),accent=green,
+            help="All XP since login, UI reload or reset, including combat and exploration. Idle time counts."})
+        list.section("TIME SPENT")
+        for _,v in ipairs({{"Combat",m.combat},{"Travel",m.travel},{"Other",m.idle}}) do
+            list.row({title=v[1],value=("%s · %.0f%%"):format(clockText(v[2]),100*v[2]/math.max(1,m.elapsed)),
+                help="Combat takes priority. Travel counts sampled movement and taxi flights. Other includes stops and idle time."})
+        end
+        list.section("STEP TIMING",quantity(m.n,"sample"))
+        list.row({title="Mean absolute error",value=m.mae and ("%.1fs"):format(m.mae) or "—",
+            sub=m.mae and ("Estimated %s · Actual %s · %.0f%% error"):format(clockText(m.estimated),clockText(m.actual),m.errorPct)
+                or "Finish a step with an ETA to start measuring.",
+            help="Compares the first ETA with elapsed time while that step stayed first. Skips interrupted or manually diverted steps."})
+        list.finish(top)
+    end
+end
+
+do
+    local panel=page("gear",304,310)
+    panelHeader(panel,"GEAR")
+    button(panel,145,7,74,"Session",function() open("performance") end)
+    local list=panelList(panel,39,234)
+    rect(panel,10,276,284,1,.19,.28,.31)
+    line(panel,10,280,284,22,muted):SetText("Left +   ·   Right −   ·   Shift-click resets stat")
+    local function adjust(k,mouse)
+        local profile=state.profile
+        local value
+        if not (IsShiftKeyDown and IsShiftKeyDown()) then
+            local delta=mouse=="RightButton" and -.1 or .1
+            value=math.max(0,math.min(10,math.floor((profile.weights[k]+delta)*100+.5)/100))
+        end
+        L.setStat(L.db,profile,k,value)
+        refresh()
+    end
+    local function feedback(item,mouse)
+        if not L.gearFeedback(L.db,state.profile,item.id,mouse=="RightButton" and -1 or 1) then
+            print("Lantern · No adjustable stats found. Check Learning, manual overrides and item data.")
+        end
+        refresh()
+    end
+    renderGear=function(top)
+        local profile=state and state.profile
+        if not profile then
+            list.row({title="Waiting for class information"})
+            list.finish(true)
+            return
+        end
+        local shown={}
+        for _,step in ipairs(steps or {}) do
+            if not shown[step.id] then
+                shown[step.id]=true
+                for _,item in ipairs(step.quest.items or {}) do
+                    if item.id and item.usable and item.points~=nil and item.choice then
+                        if not shown.header then list.section("RATE REWARDS",profile.name) shown.header=true end
+                        list.row({title=item.name,value=("%+.1f pts"):format(item.points),icon=item.icon,step=item,action=feedback,
+                            sub="Left to prefer · Right to avoid",help=step.title.."\nAdjust relevant stat weights in this spec. Manual weights stay fixed."})
+                    end
+                end
+            end
+        end
+        list.section("STAT WEIGHTS",profile.name)
+        local sorted={}
+        for _,k in ipairs(L.statKeys) do sorted[#sorted+1]=k end
+        table.sort(sorted,function(a,b)
+            local x,y=profile.base[a]>0,profile.base[b]>0
+            if x~=y then return x end
+            return a<b
+        end)
+        for _,key in ipairs(sorted) do
+            local source=profile.custom[key]~=nil and "Manual" or (profile.learned[key] or 0)~=0 and "Learned" or "Default"
+            local label=key:lower():gsub("_"," "):gsub("^%l",string.upper)
+            list.row({title=label,value=("%s · %.2f"):format(source,profile.weights[key]),action=adjust,step=key,
+                valueColor=source=="Default" and muted or teal,accent=source=="Default" and {.19,.28,.31} or gold,
+                help=("Base %.2f · Left/right click changes by 0.1. Shift-click restores automatic weighting."):format(profile.base[key])})
+        end
+        list.finish(top)
+    end
+end
+
 local function xpText(q)
     return q.xp and ((q.estimated and "~" or "")..q.xp.." XP") or "XP unknown"
 end
@@ -545,6 +670,7 @@ local function stepHelp(v)
     local parts={v.detail or v.title,L.location(v),L.tripText(v)}
     parts[#parts+1]=L.observedText(L.db,v.pin)
     if v.trip then parts[#parts+1]=v.trip.tip end
+    if v.quest.expires then parts[#parts+1]=timerText(v) end
     if v.kind~="accept" then parts[#parts+1]=L.rewardText(v.quest) end
     return table.concat(parts,"\n")
 end
@@ -589,11 +715,15 @@ do
             if p and p.map~=state.map and p.zone then place=p.zone.."  "..place end
             if short then text=short.." · "..progress(v.objective)
             elseif v.kind=="turn" then
-                text=(v.forecast and "Then turn in" or "Turn in").." · "..xpText(v.quest)
+                local reward=xpText(v.quest)
+                if v.payout and v.atLevel and v.atLevel>state.level then reward=("~%d XP · Lv %d"):format(v.payout,v.atLevel) end
+                text=(v.forecast and "Then turn in" or "Turn in").." · "..reward
                 if p and p.name then place=p.name.." · "..place end
             elseif v.kind=="accept" then text="Accept"..(p and p.name and " · "..p.name or "")
             else text=v.detail or text end
-            local travel=v.unreachable and "No path" or v.trip and (v.trip.mode=="Walk" and v.trip.terrain and "Terrain" or v.trip.mode)
+            local travel=v.unreachable and "No path" or v.trip and (v.trip.learned and "Learned detour" or
+                v.trip.mode=="Walk" and v.trip.terrain and "Terrain" or v.trip.via~="" and v.trip.via or v.trip.mode)
+            if v.quest.expires then place=timerText(v).."\n"..place end
             local color=i==1 and teal or v.kind=="turn" and gold or white
             local action=v.forecast and "Preview · Click to lock the next objective." or "Click to lock this step."
             list.row({number=tostring(i),title=text,color=color,accent=i==1 and teal or v.kind=="turn" and gold or {.19,.28,.31},
@@ -645,12 +775,15 @@ do
             local v=z.first
             local details={L.location({pin=v.pin}),"Approximate workload and travel. Excludes kill XP."}
             for _,p in ipairs(z.picks) do
-                details[#details+1]=p.info.name.." · "..p.xp.." XP"
-                if p.child then details[#details+1]="  > "..p.child.name..(p.bonus and (" · ~"..p.bonus.." XP") or " · Possible follow-up") end
+                details[#details+1]=p.info.name.." · ~"..p.payout.." XP"
+                if p.child then
+                    local bonus=p.childPayout and (" · ~"..p.childPayout.." XP") or " · Possible follow-up"
+                    details[#details+1]="  > "..p.child.name..bonus
+                end
             end
-            local advice=""
+            local advice=v.via and v.via~="" and ("\n"..v.via) or ""
             if z.after then
-                advice="\nFinish through step "..z.after.." first · "..rate(z.combined)
+                advice=advice.."\nFinish through step "..z.after.." first · "..rate(z.combined)
                 details[#details+1]="Via "..z.via.title.." · Click to pin the pickup now."
             end
             list.row({title=z.name,value=rate(z.rate),accent=recommended and green or muted,
@@ -722,6 +855,9 @@ do
             list.section(v.title)
             local place=v.pin and L.location({pin=v.pin}) or "No verified marker"
             list.row({title=text,value=bearing(v),sub=(short and amount.." · " or "")..place,help=stepHelp(v),tipTitle=v.title})
+            if q.expires then
+                list.row({title=timerText(v),sub=v.slack and "Estimated through hand-in" or "Delivery time unknown",accent=gold})
+            end
             if v.kind~="accept" then
                 list.section("REWARD",xpText(q))
                 local item=q.best
@@ -738,7 +874,14 @@ do
             local observed=L.observedText(L.db,v.pin)
             if trip~="" or observed or v.eta then
                 list.section("TRAVEL",v.eta and duration(v.eta))
-                list.row({title=trip~="" and trip or "Direct estimate",sub=v.trip and v.trip.tip,help=stepHelp(v)})
+                if v.trip and v.trip.segments and v.trip.mode~="Walk" then
+                    for _,leg in ipairs(v.trip.segments) do
+                        list.row({title=leg.title,sub=leg.text,value=leg.seconds and clockText(leg.seconds),help=stepHelp(v)})
+                    end
+                    if v.chance or v.times or v.wait and v.wait>0 then list.row({title=trip,help=stepHelp(v)}) end
+                else
+                    list.row({title=trip~="" and trip or "Direct estimate",sub=v.trip and v.trip.tip,help=stepHelp(v)})
+                end
                 if observed then list.row({title="Your observations",sub=observed:gsub("^Observed · ",""),accent=gold}) end
             end
         end
@@ -872,7 +1015,7 @@ do
     local function switch(x,y,key,title,help)
         local b=button(settings,x,y,139,"",function()
             L.db[key]=L.db[key]==false
-            if key=="learning" then L.stopFight() L.clearHunt() end
+            if key=="learning" then L.stopFight() L.clearHunt() L.stopGear() L.resetSpec() L.traceTravel() end
             layout() refresh()
         end)
         tooltip(b,title,help)
@@ -884,18 +1027,20 @@ do
     line(settings,10,155,284,18,gold):SetText("GUIDANCE")
     local reminder=switch(10,178,"reminders","Level alerts","Show a class training reminder when you level up.")
     local stable=switch(155,178,"steady","Steady route","Favor the current step through small route changes. Explicit locks always win.")
-    local learning=switch(10,207,"learning","Learning","Learn from solo fights, loot and nearby creature returns. Pausing also stops using existing samples.")
+    local learning=switch(10,207,"learning","Learning","Learn from solo fights, loot, creature returns, detours and equipped quest choices. Pausing also stops using existing samples.")
     local confirmUntil=0
     local forget=button(settings,155,207,139,"Forget samples",function()
         if confirmUntil>GetTime() then L.resetSamples(L.db) confirmUntil=0
         else confirmUntil=GetTime()+5 end
         refresh()
     end)
-    tooltip(forget,"Forget samples","Click twice within five seconds to erase this character's fight times, loot checks and return estimates.")
+    tooltip(forget,"Forget samples","Click twice within five seconds to erase this character's fight times, loot checks, return estimates, detours and gear votes. Manual weights stay fixed.")
     local samples=line(settings,10,236,284,20,muted)
     rect(settings,10,267,284,1,.19,.28,.31)
-    button(settings,10,277,139,"Route",function() open("route") end)
-    button(settings,155,277,139,"Assist",function() open("assist") end)
+    for i,link in ipairs({{"Route","route"},{"Assist","assist"},{"Gear","gear"},{"Session","performance"}}) do
+        local id=link[2]
+        button(settings,10+(i-1)*73,277,65,link[1],function() open(id) end)
+    end
     renderSettings=function()
         showScale() showOpacity() mini() reminder() stable() learning()
         units.label:SetText(L.db.metric and "Units · m / km" or "Units · Yards")
@@ -981,9 +1126,13 @@ local function update()
     first=steps[1]
     chosen=first and first.key
     syncNavigation(first,state,db)
+    if marked and (marked.key~=chosen or not samePlace(marked,first)) then L.stopClock()
+    else L.trackETA(state,first) end
     if chosen then db.previous=chosen end
     renderCard()
     if view=="route" then renderRoute(false)
+    elseif view=="performance" then renderPerformance(false)
+    elseif view=="gear" then renderGear(false)
     elseif view=="next" then renderNext(false)
     elseif view=="details" then renderDetails()
     elseif view=="assist" then renderAssist()
@@ -992,7 +1141,7 @@ end
 -- In combat only refresh the counter of the last target, without scanning,
 -- navigating or reranking the quest log. Ignore restricted objective data.
 local function combatProgress()
-    if not first or first.kind~="do" or not first.index then return end
+    if not first or first.kind~="do" or not first.index or first.quest.expires then return end
     local objectives=C_QuestLog.GetQuestObjectives(first.id)
     local objective=objectives and objectives[first.index]
     local n=progress(objective)
@@ -1021,6 +1170,8 @@ frame:SetScript("OnEvent",function(_,event,...)
     end
     if event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_REGEN_ENABLED" then
         fighting=event=="PLAYER_REGEN_DISABLED"
+        L.sessionTick(fighting)
+        L.traceTravel()
         layout()
         if fighting then return end
         if marked and marked.ended then clearWaypoint() end
@@ -1037,6 +1188,16 @@ frame:SetScript("OnEvent",function(_,event,...)
         local d=L.db
         d.mode=modes[(d.mode or ""):lower()] or "Fastest" d.later=d.later or {} d.turns=d.turns or 0
         if d.autoPin==nil then d.autoPin=true end
+        L.resetSession()
+        C_Timer.NewTicker(1,function()
+            local ok,m=pcall(L.sessionTick,fighting)
+            if not ok then return end
+            local track=frame:IsShown() and d.learning~=false and m.activity=="travel" and not m.taxi
+                and (not marked or samePlace(marked,first))
+            pcall(L.traceTravel,state,first,track)
+            if view=="performance" and frame:IsShown() and not fighting then renderPerformance(false) end
+            if frame:IsShown() and first and first.quest.expires then renderTimer() end
+        end)
         L.watchArrow()
         sessionTurns=d.turns
         chosen=d.previous
@@ -1053,9 +1214,16 @@ frame:SetScript("OnEvent",function(_,event,...)
         C_Timer.NewTicker(.5,checkArrival)
         C_Timer.NewTicker(4,function() if frame:IsShown() then refresh() end end)
         print("Lantern · /lantern opens your guide. /lantern route shows your itinerary.")
+    elseif event=="PLAYER_EQUIPMENT_CHANGED" then
+        pcall(L.equippedReward,L.db,...)
     elseif L.db and event=="QUEST_TURNED_IN" then
         local id,gain=...
+        local turns=L.db.turns
         L.progress(L.db,event,id,gain,time())
+        if turns~=L.db.turns then
+            L.sessionTurn(id)
+            if state and state.quests[id] then L.watchReward(L.db,state.profile,state.quests[id]) end
+        end
         if state and state.quests[id] and L.db.history and L.db.history[1] then
             L.db.history[1].title=state.quests[id].title
         end
@@ -1110,6 +1278,14 @@ SlashCmdList.FOREVERLANTERN=function(text)
     elseif text=="link on" then setLink(true)
     elseif text=="link off" then setLink(false)
     elseif modes[text:lower()] then setMode(modes[text:lower()])
+    elseif text=="performance" or text=="session" then open("performance")
+    elseif text=="gear" then open("gear")
+    elseif text:match("^gear%s") then
+        local key,value=text:match("^gear%s+([%w_]+)%s+(%S+)$")
+        local number=tonumber(value)
+        if key and (number or value=="auto") and L.setStat(L.db,state and state.profile,key:upper(),number) then
+            refresh() open("gear")
+        else print("Lantern · /lantern gear INTELLECT 1.2 · Use 0 to 10 or auto.") end
     elseif text=="next" then open("next")
     elseif text=="route" then showRoute()
     elseif text=="compact" then compact()
@@ -1119,6 +1295,7 @@ SlashCmdList.FOREVERLANTERN=function(text)
     elseif text=="chat" and linked then open("chat")
     elseif text=="help" then
         print("Lantern · /lantern fastest, xp, items or balanced plans the current log. /lantern route displays every step.")
+        print("/lantern gear for preferences. /lantern performance for XP per hour, activity and ETA errors.")
         print("/lantern next compares nearby quest hubs and follow-ups by estimated XP per hour.")
         print("Solo and Explore also suggest new quests. Click a route step to lock it.")
         print("Later defers a step for 10 minutes. Restore brings it back. Use /lantern pause or /lantern resume for auto navigation.")

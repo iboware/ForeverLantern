@@ -125,6 +125,14 @@ function L.scan()
     s.profile=L.profile(L.db)
     local pos=s.map and safe(C_Map.GetPlayerMapPosition,s.map,"player")
     if pos then s.x,s.y=pos:GetXY() end
+    local xp,cap=safe(UnitXP,"player"),safe(UnitXPMax,"player")
+    if xp and cap and cap>xp then s.xpLeft=cap-xp end
+    local timers={}
+    local list=safe(Q.GetQuestTimers)
+    for _,row in ipairs(type(list)=="table" and list or {}) do
+        local id,seconds=safe(function() return row.questID,row.questTimer end)
+        if type(id)=="number" and type(seconds)=="number" and seconds>0 then timers[id]=seconds end
+    end
     local count,total=Q.GetNumQuestLogEntries()
     s.total=total or count
     local capacity=safe(Q.GetMaxNumQuestsCanAccept)
@@ -136,7 +144,10 @@ function L.scan()
             local id=v.questID
             local ready=safe(Q.ReadyForTurnIn,id) or safe(Q.IsComplete,id)
             local failed=safe(Q.IsFailed,id)
-            s.quests[id]={id=id,title=v.title or ("Quest "..id),level=tonumber(v.level),pins={},
+            local timer=timers[id]
+            if not Q.GetQuestTimers then timer=safe(GetQuestLogTimeLeft,i) end
+            if type(timer)~="number" or timer<=0 or failed then timer=nil end
+            s.quests[id]={timer=timer,expires=timer and GetTime()+timer,id=id,title=v.title or ("Quest "..id),level=tonumber(v.level),pins={},
                 failed=failed,ready=not failed and ready, objectives=not failed and safe(Q.GetQuestObjectives,id) or {},
                 hint=failed and "Failed · check your log to restart" or nil}
         end

@@ -66,6 +66,15 @@ local function talents(t)
         end
     end
 end
+local supported={}
+local function register(group)
+    for k in pairs(group) do supported[k]=true end
+end
+for _,group in pairs(weights) do register(group) end
+for _,class in pairs(tuning) do for _,group in ipairs(class) do register(group) end end
+L.statKeys={}
+for k in pairs(supported) do L.statKeys[#L.statKeys+1]=k end
+table.sort(L.statKeys)
 local cached,refreshAt
 function L.resetSpec() cached=nil end
 function L.profile(db)
@@ -74,7 +83,7 @@ function L.profile(db)
     if not class then return end
     local manual=db and tonumber(db.tree)
     local now=GetTime and GetTime() or 0
-    if cached and cached.class==code and cached.manual==manual and now<refreshAt then return cached end
+    if cached and cached.db==db and cached.learning==(db and db.learning) and cached.class==code and cached.manual==manual and now<refreshAt then return cached end
     local points={0,0,0}
     pcall(talents,points)
     local tree,source=class[7],"default"
@@ -87,7 +96,17 @@ function L.profile(db)
     local w={}
     for k,v in pairs(weights[role]) do w[k]=v end
     for k,v in pairs(tuning[code][tree]) do w[k]=v end
-    cached={class=code,tree=tree,name=class[tree],role=role,weights=w,source=source,points=points,manual=manual,
+    local custom=db and db.statWeights and db.statWeights[tree] or {}
+    local learned=db and db.learning~=false and db.gearVotes and db.gearVotes[tree] or {}
+    local base={}
+    for _,k in ipairs(L.statKeys) do
+        base[k]=w[k] or 0
+        local n=learned[k] or 0
+        -- A manual choice, including zero, always wins. Automatic tuning
+        -- only nudges a stat that is already relevant to this spec.
+        w[k]=custom[k] or base[k]*(1+math.max(-.35,math.min(.35,n*.05)))
+    end
+    cached={class=code,db=db,learning=db and db.learning,custom=custom,learned=learned,base=base,tree=tree,name=class[tree],role=role,weights=w,source=source,points=points,manual=manual,
         options="1 "..class[1].." / 2 "..class[2].." / 3 "..class[3]}
     refreshAt=now+12
     return cached
@@ -136,4 +155,60 @@ function L.gearDelta(profile,item,where,slots,cache)
     end
     if not worst then return end
     return candidate-worst,relevant
+end
+
+function L.setStat(db,profile,key,value)
+    if not profile or not supported[key] then return false end
+    if value~=nil and (type(value)~="number" or value~=value or value<0 or value>10) then return false end
+    db.statWeights=db.statWeights or {}
+    local row=db.statWeights[profile.tree] or {}
+    db.statWeights[profile.tree]=row
+    row[key]=value
+    L.resetSpec()
+    return true
+end
+local function itemKeys(id)
+    local keys={}
+    for stat,n in pairs(stats(id) or {}) do
+        local k=type(stat)=="string" and (stat:match("^ITEM_MOD_(.+)_SHORT$") or (stat=="RESISTANCE0_NAME" and "ARMOR"))
+        if k and supported[k] and type(n)=="number" and n>0 then keys[k]=true end
+    end
+    return keys
+end
+local pendingGear
+function L.stopGear() pendingGear=nil end
+function L.gearFeedback(db,profile,id,vote)
+    if not profile or db.learning==false or db.hidden or not id then return false end
+    local changed=false
+    db.gearVotes=db.gearVotes or {}
+    local votes=db.gearVotes[profile.tree] or {}
+    for stat in pairs(itemKeys(id)) do
+        if profile.base[stat]>0 and not profile.custom[stat] then
+            votes[stat]=math.max(-7,math.min(7,(votes[stat] or 0)+vote))
+            changed=true
+        end
+    end
+    db.gearVotes[profile.tree]=votes
+    L.resetSpec()
+    return changed
+end
+-- Observe only a choice from a recent quest, when the item really went
+-- into an equipment slot. A hand-in alone says nothing about preference.
+function L.watchReward(db,profile,q)
+    if db.learning==false or db.hidden or not profile then return end
+    local ids={}
+    for _,v in ipairs(q.items or {}) do
+        if v.id and v.usable and v.choice and v.points~=nil then ids[v.id]=true end
+    end
+    if next(ids) then pendingGear={tree=profile.tree,ids=ids,untilTime=GetTime()+120} end
+end
+function L.equippedReward(db,slot)
+    if not pendingGear then return end
+    if db.learning==false or db.hidden or GetTime()>pendingGear.untilTime then L.stopGear() return end
+    local id=read(GetInventoryItemID,"player",slot)
+    if id and pendingGear.ids[id] then
+        local profile=L.profile(db)
+        if profile and profile.tree==pendingGear.tree then L.gearFeedback(db,profile,id,1) end
+        L.stopGear()
+    end
 end

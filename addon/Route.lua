@@ -71,7 +71,7 @@ end
 local function tasks(s,steps,db,now)
     local jobs,other,groups={},{},{}
     local function add(v)
-        v.points=choices(s,v,db)
+        v.points=v.quest.failed and {} or choices(s,v,db)
         if #v.points==0 then
             if v.unreachable then v.pin,v.heading,v.dist=nil,nil,nil end
             if not v.forecast then other[#other+1]=v end
@@ -102,7 +102,7 @@ local function tasks(s,steps,db,now)
     end
     return jobs,other
 end
-local function weights(jobs,mode)
+local function weights(jobs,mode,s)
     local xp,loot=0,0
     for _,v in ipairs(jobs) do
         if v.kind=="turn" then
@@ -116,7 +116,9 @@ local function weights(jobs,mode)
     for _,v in ipairs(jobs) do
         v.weight=0
         if v.kind=="turn" then
-            v.weight=cx*(v.quest.xp or 0)/max(1,xp)+ci*(v.quest.loot or 0)/max(1,loot)
+            local reward=v.quest.xp or 0
+            local later=L.payout(s,v.quest.level,reward,xp-reward)
+            v.weight=cx*(reward+math.max(0,reward-later))/max(1,xp)+ci*(v.quest.loot or 0)/max(1,loot)
             sum=sum+v.weight
         end
     end
@@ -224,7 +226,7 @@ local function improve(jobs,source,leg,weight,lock)
             local prior={}
             for b=a,n do
                 local v=jobs[order[b]]
-                if v.forecast and prior[v.id] then break end
+                if v.deadline~=jobs[order[a]].deadline or (v.forecast and prior[v.id]) then break end
                 prior[v.id]=true
                 if b-a>=2 then
                     reverse(a,b)
@@ -240,7 +242,7 @@ local function improve(jobs,source,leg,weight,lock)
             local j=i
             while j>start and budget>0 do
                 local a,b=jobs[order[j-1]],jobs[order[j]]
-                if b.forecast and b.id==a.id then break end
+                if a.deadline~=b.deadline or (b.forecast and b.id==a.id) then break end
                 order[j],order[j-1]=order[j-1],order[j]
                 budget=budget-1
                 local value=score()
@@ -257,12 +259,26 @@ end
 function L.route(s,steps,db,now,current,previousPin)
     L.prepareTravel(s)
     local jobs,other=tasks(s,steps,db,now)
-    local weight=weights(jobs,db.mode)
+    local weight=weights(jobs,db.mode,s)
     local lock,count=nil,0
     local source={pin=s,serial=0}
     for i,v in ipairs(jobs) do
         if v.key==db.focus and not v.forecast then lock=i end
         for _,p in ipairs(v.points) do count=count+1 p.serial=count end
+    end
+    -- Earliest deadline first, retaining each quest's own dependencies and
+    -- an explicit first-step lock. A deferred or unplaced step stays out.
+    local timed={}
+    for i,v in ipairs(jobs) do
+        v.deadline=v.quest.timer
+        if v.deadline then timed[#timed+1]=i end
+    end
+    for i,v in ipairs(jobs) do
+        if i~=lock then
+            for _,j in ipairs(timed) do
+                if jobs[j].deadline<(v.deadline or math.huge) then v.parents[#v.parents+1]=j end
+            end
+        end
     end
     -- Only charge the search for changing the first instruction. The reported
     -- travel and ETA below always use the physical leg, never this preference.
@@ -295,7 +311,9 @@ function L.route(s,steps,db,now,current,previousPin)
             if trip and trip.blocked then
                 cache[k]=1e8
             else
-                cache[k]=sec or (d and d/(s.speed or 7)) or (a.seconds+b.seconds)
+                -- Disconnected maps need an actual connection. Prefer a
+                -- known leg until the provider returns a plan.
+                cache[k]=sec or (d and d/(s.speed or 7)) or 1e6
             end
         end
         return cache[k]
@@ -320,9 +338,12 @@ function L.route(s,steps,db,now,current,previousPin)
             v.unreachable=true
         elseif trip and trip.seconds then
             v.trip=trip
-            measured=measured+1
-            if trip.mode=="Flight" then flights=flights+1 end
+            if not trip.learned then measured=measured+1 end
+            if trip.flight or trip.mode=="Flight" then flights=flights+1 end
         end
+        -- Do not publish the search penalty as an ETA, or assume we
+        -- can return to the player and use a teleport a second time.
+        if travel>=1e6 then blocked=true end
         v.wait=L.huntWait(db,v.pin,elapsed+travel)
         if v.wait>0 then elapsed=elapsed+v.wait end
         v.leg=yards(s,prev.pin,p.pin)
@@ -331,7 +352,11 @@ function L.route(s,steps,db,now,current,previousPin)
         if not blocked then v.eta=elapsed end
         if v.kind=="turn" then
             paid=paid+1
-            if v.quest.xp then xp=xp+v.quest.xp else missing=missing+1 end
+            v.payout,v.atLevel=L.payout(s,v.quest.level,v.quest.xp,xp)
+            if v.payout then
+                xp=xp+v.payout
+                if v.payout~=v.quest.xp then estimate=true end
+            else missing=missing+1 end
             estimate=estimate or v.quest.estimated
             v.detail=v.pin.name and ("Talk to "..v.pin.name) or "Return to the quest giver"
         elseif v.objective and v.objective.text and v.objective.text~="" then
@@ -367,6 +392,13 @@ function L.route(s,steps,db,now,current,previousPin)
     end
     for _,v in ipairs(other) do
         if v.key==db.focus then table.insert(out,1,v) else out[#out+1]=v end
+    end
+    local deadlines={}
+    for _,v in ipairs(out) do
+        if v.quest.timer and v.kind=="turn" and v.eta then deadlines[v.id]=v.eta end
+    end
+    for _,v in ipairs(out) do
+        if deadlines[v.id] then v.slack=v.quest.timer-deadlines[v.id] end
     end
     out.summary={yards=total,seconds=not blocked and elapsed or nil,measured=measured,flights=flights,turns=paid,xp=xp,missing=missing,estimate=estimate,mapped=#jobs,unknown=#other,small=small}
     return out

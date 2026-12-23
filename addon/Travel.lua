@@ -31,6 +31,7 @@ function L.forgetTravel()
 end
 function L.prepareTravel(s)
     s.travel=nil
+    s.learnTravel=not L.db or L.db.learning~=false
     local a=api()
     if not a or not s.x or not s.y or not s.map then return end
     local now=GetTime()
@@ -63,10 +64,68 @@ local function lookup(s,a,b)
     if v and s.travel.now<v.expires then return v,k end
     return nil,k
 end
+-- A directed, session-only patch around the origin of a measured detour.
+-- Retain distances, never a breadcrumb trail. A fresh provider answer wins.
+local detours,trace={},nil
+function L.resetDetours()
+    detours,trace={},nil
+end
+local function cell(map,x,y,z)
+    if map and x and y then
+        return ("%d/%d/%d/%d"):format(map,math.floor(x*150),math.floor(y*150),math.floor((z or 0)/10))
+    end
+end
+local function detourKey(a,b)
+    if a.map~=b.map then return end
+    local from,to=cell(a.map,a.x,a.y,a.z),cell(b.map,b.x,b.y,b.z)
+    if from and to and from~=to then return from..">"..to end
+end
+local function remember(k,direct,actual,walked)
+    if not k or not direct or direct<35 or not valid(actual) then return end
+    if actual<direct*1.25 or actual-direct<25 then detours[k]=nil return end
+    local count,oldest=0
+    for id,r in pairs(detours) do
+        count=count+1
+        if not oldest or r.at<detours[oldest].at then oldest=id end
+    end
+    if count>=128 and not detours[k] then detours[oldest]=nil end
+    local previous=detours[k]
+    if walked and previous then actual=math.min(actual,previous.yards) end
+    detours[k]={at=GetTime(),yards=actual}
+end
+function L.traceTravel(s,v,moving)
+    if not moving or not s or not s.hbd or not v or not v.pin or not v.dist or v.pin.map~=s.map
+        or (v.trip and v.trip.mode~="Walk") then trace=nil return end
+    local ok,x,y,map=pcall(s.hbd.GetPlayerZonePosition,s.hbd)
+    if not ok or not x or not y or map~=s.map then trace=nil return end
+    local pos={map=map,x=x,y=y,z=s.z}
+    local now=GetTime()
+    local left=L.yards(s,pos,v.pin)
+    if not left then trace=nil return end
+    local tag=v.key..("/%.5f/%.5f"):format(v.pin.x,v.pin.y)
+    if not trace or tag~=trace.tag or now-trace.at>2.5 then
+        trace={tag=tag,key=detourKey(pos,v.pin),pos=pos,start=left,len=0,at=now}
+        return
+    end
+    local d=L.yards(s,pos,trace.pos)
+    if not d or d>math.max(35,25*(now-trace.at)) or left>trace.start*1.6 then trace=nil return end
+    trace.len=trace.len+d
+    trace.pos,trace.at=pos,now
+    if left<=12 then
+        if trace.len<4*trace.start then remember(trace.key,trace.start,trace.len+left,true) end
+        trace=nil
+    end
+end
 function L.travelCost(s,a,b)
     local r=lookup(s,a,b)
     if r and r.seconds then return r.seconds,r end
     if r and r.blocked then return nil,r end
+    if not next(detours) or s.learnTravel==false then return end
+    local prev=detours[detourKey(a,b)]
+    if prev and GetTime()-prev.at<1800 then
+        local seconds=prev.yards/(s.speed or 7)
+        return seconds,{mode="Walk",seconds=seconds,learned=true,tip="Recent detour between these map cells"}
+    end
 end
 function L.requestTrip(s,a,b,priority)
     if not s.travel then return end
@@ -74,7 +133,7 @@ function L.requestTrip(s,a,b,priority)
     if r or not k or pending[k] or s.travel.requests[k] or s.travel.count>=120 then return end
     s.travel.count=s.travel.count+1
     s.travel.requests[k]={key=k,from=place(a),to=place(b),priority=priority,
-        speed=s.speed,player=a==s and s.travel.start or nil,hbd=s.hbd}
+        learn=s.learnTravel,speed=s.speed,player=a==s and s.travel.start or nil,hbd=s.hbd}
 end
 local function straight(hbd,a,b)
     if not (a and b and hbd and hbd.GetZoneDistance) then return end
@@ -84,8 +143,14 @@ end
 local function inspect(r,route)
     local sec,mode,tip=route.seconds,"Walk",nil
     local terrain=false
+    local names={flight="Flight",boat="Boat",zeppelin="Zeppelin",tram="Tram",lift="Lift",
+        teleport="Teleport",hearth="Hearthstone",hearthstone="Hearthstone",portal="Portal"}
+    local segments,labels={},{}
+    local flight,teleport=false,false
     for _,v in ipairs(route.legs or {}) do
+        local title=names[v.mode] or v.mode or "Travel"
         if v.mode=="walk" then
+            title="Walk"
             local points=v.waypoints
             if points and #points>1 then
                 local len,good=0,true
@@ -101,13 +166,27 @@ local function inspect(r,route)
                 end
             end
         elseif v.mode then
-            if mode=="Walk" or v.mode=="flight" then
-                mode=v.mode=="flight" and "Flight" or v.mode
-                tip=v.text
+            if v.mode=="teleport" and v.text then
+                local item=C_Item and C_Item.GetItemNameByID
+                local ok,name=pcall(item or GetItemInfo,6948)
+                if v.text:find("Hearthstone",1,true) or (ok and name and name~="" and v.text:find(name,1,true)) then
+                    title="Hearthstone"
+                end
             end
+            flight=flight or v.mode=="flight"
+            teleport=teleport or v.mode=="teleport" or title=="Hearthstone"
+            if mode=="Walk" then mode=title end
+            labels[#labels+1]=title
         end
+        segments[#segments+1]={title=title,text=v.text,seconds=valid(v.seconds) and v.seconds or nil}
     end
-    return {seconds=sec,mode=mode,tip=tip,terrain=terrain}
+    if #labels>0 then
+        local lines={}
+        for _,v in ipairs(segments) do lines[#lines+1]=v.text or v.title end
+        tip=table.concat(lines,"\n")
+    end
+    return {seconds=sec,mode=mode,tip=tip,terrain=terrain,flight=flight,teleport=teleport,
+        segments=segments,via=table.concat(labels," > ")}
 end
 function L.pumpTravel()
     local a=api()
@@ -118,7 +197,12 @@ function L.pumpTravel()
     local function finish(result,ttl)
         if generation~=id or active~=r then return end
         active=nil pending[r.key]=nil
-        result.expires=GetTime()+(ttl or (r.player and 25 or 180))
+        -- Never spend a player cooldown on a speculative later leg.
+        if result.teleport and not r.player then result,ttl={},10 end
+        if result.terrain and result.mode=="Walk" and r.learn and (not L.db or L.db.learning~=false) then
+            remember(detourKey(r.from,r.to),straight(r.hbd,r.from,r.to),result.seconds*r.speed)
+        end
+        result.expires=GetTime()+(ttl or (result.mode~="Walk" and 12 or r.player and 25 or 180))
         cache[r.key]=result
         schedule()
     end
@@ -231,7 +315,7 @@ function L.tripText(v)
     if v.unreachable then return "No path · check the map" end
     local bits={}
     if v.trip then
-        bits[1]=v.trip.mode=="Walk" and (v.trip.terrain and "Terrain" or "Walk estimate") or v.trip.mode
+        bits[1]=v.trip.mode=="Walk" and (v.trip.learned and "Learned detour" or v.trip.terrain and "Terrain" or "Walk estimate") or v.trip.via or v.trip.mode
     end
     if v.wait and v.wait>0 then bits[#bits+1]=("Recently cleared · ~%ds wait"):format(math.ceil(v.wait)) end
     local chance=v.chance or (v.pin and v.pin.chance)
