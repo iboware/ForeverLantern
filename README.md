@@ -1,26 +1,25 @@
-# Forever Lantern 0.3.1
+# Forever Lantern
 
-A personal quest guide for WoW Forever 1.60.1, with an optional ChatGPT companion for Linux x86-64 and Windows x64. The guide runs entirely inside the game. It follows what your character actually does.
+![Forever Lantern — quest planning for WoW Forever](docs/images/lantern.svg)
+
+**0.4.0 · WoW Forever 1.60.1 · Linux and Windows**
+
+Plan a route through your open quests, from the next objective to the final hand-in. Choose the fastest estimated trip, put XP or gear upgrades first, or balance all three. The guide runs inside WoW without a desktop app or AI account.
+
+[Install](#start-here) · [Controls](#your-guide) · [Route planning](#plan-your-current-log) · [Experimental chat](#experimental-chat) · [Build and test](#source-and-tests)
+
+![The compact card shows six Dark Enforcers left. Combat mode shows just the counter. Route groups both objectives and the future hand-in under one quest.](docs/images/guide.svg)
+
+*Illustrated previews use the add-on’s layout and sample quest data. Fonts and scale may vary in game.*
 
 ## Start here
 
-**Recommended on both Windows and Linux** — Use the in-game guide on its own. Close WoW, extract `ForeverLantern-0.3.1-addon.zip` from your local build into `_forever_/Interface/AddOns/`, and confirm that `ForeverLantern/ForeverLantern.toc` is directly inside. This archive excludes the desktop link, executables and reply modules. You can also install from source by copying `addon/` as `ForeverLantern/`. The source version includes a dormant link module. No companion, subscription or account is required for the guide.
+1. Close WoW. Download the source from **Code → Download ZIP** on GitHub and extract it.
+2. Copy the `addon` folder into `_forever_/Interface/AddOns/` and rename the copy `ForeverLantern`. Check that the file is at `_forever_/Interface/AddOns/ForeverLantern/ForeverLantern.toc`.
+3. Install Questie for map markers. Add Shortest Path Forever for terrain and flights.
+4. Start WoW and type `/lantern show`. Click **Route** to see your full itinerary.
 
-Start WoW and type `/lantern show`. **Details** explains the current objective, location and rewards inside the game. Use `/lantern route` for the whole plan.
-
-### Policy and the experimental desktop link
-
-The [Blizzard EU license agreement](https://www.blizzard.com/en-gb/legal/08b946df-660a-40e4-a072-1fbde65173b1/blizzard-end-user-license-agreement) restricts unauthorized software and data collection. See also the [UI add-on policy](https://eu.forums.blizzard.com/en/wow/t/wow-user-interface-add-on-development-policy/1642) and [third-party software notice](https://eu.forums.blizzard.com/en/wow/t/prohibitions-on-third-party-software/583048). We have no confirmation from Blizzard that reading a visual request from the game window and writing a reply module during play is permitted. We recommend leaving the experimental link off. This project has no Blizzard endorsement and cannot guarantee account safety.
-
-Starting with 0.3.1, the game and companion each start with the link **off**, even after a restart. The guide uses the game UI and add-on APIs. It does not operate the character, accept or turn in quests, choose rewards or send game inputs.
-
-### Optional desktop builds
-
-Run `bash build.sh` on Linux as described below. The platform-specific zips in `dist/` include the experimental integration.
-
-**Windows** — Extract the Windows zip. Run **ForeverLantern.exe**. The app opens its control panel in your browser. Close WoW, paste your actual `_forever_` path, for example `D:\BATTLE.NET\World of Warcraft\_forever_`, then choose **Install add-on**. The folder must contain Wow.exe and Interface\AddOns. Start the game again. Use windowed or borderless mode with WoW in front. The executable is an unsigned personal build.
-
-**Linux** — If the guide was installed for you, fully restart the game once. For a fresh install, run `./forever-lantern --install "/absolute/path/to/World of Warcraft/_forever_"` with WoW closed. Use a game folder under your home directory. Open **Forever Lantern** in the application menu or run `./forever-lantern` to use the optional chat feature. It requires X11 or XWayland. Native Wine Wayland capture is unsupported.
+The source copy includes a dormant desktop link. For a build without the link, extract `ForeverLantern-0.4.0-addon.zip` from your [local build](#source-and-tests) into the same AddOns folder.
 
 ### Map data and navigation
 
@@ -30,17 +29,15 @@ On each operating system, install the Forever editions of these add-ons separate
 - **[Shortest Path Forever 1.59.5](https://github.com/cjber/shortest-path-forever/releases/tag/v1.59.5)** adds walking paths around terrain, transport plans and waypoint guidance. Lantern uses the [routing API](https://github.com/cjber/shortest-path-forever/blob/v1.59.5/docs/api.md) in version 2.15 or later in the 2.x series. Check your flight discoveries and transport settings in that add-on.
 - **TomTom** can provide a waypoint arrow when Shortest Path Forever is unavailable.
 
-For chat, keep the 96 small ForeverLantern_Rnnn modules installed and enabled. They are loaded on demand, separate from the main guide. A full game restart discovers new modules. The installer targets only Lantern's own folders under the selected Forever client. No Retail changes or synchronization between operating systems.
-
 ## Your guide
 
-- `/lantern show` opens your guide. `/lantern` toggles it. Drag the panel to move it. `/lantern reset` restores the position, removes the lock and clears deferrals.
-- Click the mode button at the top to switch between the four current-log plans and two pickup modes. **Fastest** is the initial setting. Your selection is saved per character.
-- **Route** or `/lantern route` opens the scrollable itinerary. Each line shows the target, position, approximate cumulative time and known reward. `Turn in*` is a preview. Lantern will only send you to deliver once WoW reports that the quest is complete. Clicking a preview under **Up next** focuses its next unfinished objective.
-- **Solo** and **Explore** still suggest new nearby quests. Solo filters some difficult pickups. Explore favors new ones.
-- Click a row under **Up next** to focus that step. **Lock** keeps the current step until it finishes. **Later** defers it for ten minutes. **Restore** brings back deferred steps and unlocks the route.
-- **Waypoint** sends the current goal to Shortest Path Forever, with TomTom as a fallback. Shift-click it to toggle **Auto pin**. Leave this off if another arrow addon is already directing you. **Log** opens the quest or map where available.
-- `/lantern stats` reports recorded turn-ins, quest XP and the last ten hand-ins. The XP bar shows progress toward the next level. History begins at installation and is saved by WoW per character on logout or UI reload. There is no account-wide or Windows/Linux sync.
+- `/lantern show` opens the guide. `/lantern` toggles it. The compact card opens by default with the quest, the immediate task, progress and direction. Drag the title to move it. **Back** or `/lantern compact` returns to the card.
+- Click the mode name to choose a plan directly. **Fastest** is the initial setting. Your selection is saved per character. **Solo** and **Explore** also suggest nearby quests.
+- **Route** or `/lantern route` swaps the card for a scrollable itinerary. Adjacent steps for the same quest share a heading. Times are cumulative. Rewards appear at delivery. **Then turn in** is a preview until the quest is complete. Clicking a preview locks its next unfinished objective. Click any other row to lock that step.
+- **Waypoint** sends the current goal to Shortest Path Forever, with TomTom as a fallback. Shift-click it to toggle **Auto pin**.
+- **…** or `/lantern details` opens the current task, location, travel notes, reward, XP, talent profile and controls. **Later** defers the current step for ten minutes. **Restore** clears deferrals and unlocks the route. **Log** opens the quest or map. **Ask AI** appears here when the experimental link is enabled.
+- Adjust **Scale** and **Background** in Details. **Combat mini** reduces the guide to a single line during combat and restores the previous view afterwards. These settings are saved per character. `/lantern reset` restores the default layout, removes the lock and clears deferrals.
+- `/lantern stats` reports recorded turn-ins, quest XP and the last ten hand-ins. History begins at installation and is saved by WoW per character on logout or UI reload. There is no account-wide or Windows/Linux sync.
 
 ## Plan your current log
 
@@ -63,13 +60,33 @@ Lantern estimates work from the number of objectives left. When Questie supplies
 
 ### Class and specialization
 
+![Illustrated Details view with a Frost gear comparison, the combat toggle and display settings](docs/images/details.svg)
+
 Use `/lantern spec` to see the active profile, talent totals and the three trees for your class. The tree with the most points normally wins. A question mark indicates the class default when no invested points are available. For a hybrid build, use `/lantern spec 1`, `/lantern spec 2` or `/lantern spec 3` to choose a tree. Use `/lantern spec auto` to follow your talents again.
 
-XP comes from the game when available, with a Questie estimate as fallback. Lantern adds fixed rewards and the best single usable choice. It compares weighted stats with your equipped gear, using the lower score for two rings or trinkets. A positive `pts` difference suggests an upgrade. The 27 profiles in [Spec.lua](addon/Spec.lua) are leveling estimates. They do not simulate procs, set bonuses, weapon combinations or exact damage. Item level provides a fallback when stats are missing. Unknown rewards receive no priority. All ranking runs inside WoW and requires no ChatGPT connection.
+XP comes from the game when available, with a Questie estimate as fallback. Lantern adds fixed rewards and the best single usable choice. It compares weighted stats with your equipped gear, using the lower score for two rings or trinkets. A positive `pts` difference suggests an upgrade. The 27 profiles in [Spec.lua](https://github.com/iboware/ForeverLantern/blob/main/addon/Spec.lua) are leveling estimates. They do not simulate procs, set bonuses, weapon combinations or exact damage. Item level provides a fallback when stats are missing. Unknown rewards receive no priority. All ranking runs inside WoW and requires no ChatGPT connection.
+
+## Experimental chat
+
+### Policy and the experimental desktop link
+
+The [Blizzard EU license agreement](https://www.blizzard.com/en-gb/legal/08b946df-660a-40e4-a072-1fbde65173b1/blizzard-end-user-license-agreement) restricts unauthorized software and data collection. See also the [UI add-on policy](https://eu.forums.blizzard.com/en/wow/t/wow-user-interface-add-on-development-policy/1642) and [third-party software notice](https://eu.forums.blizzard.com/en/wow/t/prohibitions-on-third-party-software/583048). We have no confirmation from Blizzard that reading a visual request from the game window and writing a reply module during play is permitted. We recommend leaving the experimental link off. This project has no Blizzard endorsement and cannot guarantee account safety.
+
+Starting with 0.3.1, the game and companion each start with the link **off**, even after a restart. The guide uses the game UI and add-on APIs. It does not operate the character, accept or turn in quests, choose rewards or send game inputs.
+
+### Optional desktop builds
+
+Run `bash build.sh` on Linux as described below. The platform-specific zips in `dist/` include the experimental integration.
+
+**Windows** — Extract the Windows zip. Run **ForeverLantern.exe**. The app opens its control panel in your browser. Close WoW, paste your actual `_forever_` path, for example `D:\BATTLE.NET\World of Warcraft\_forever_`, then choose **Install add-on**. The folder must contain Wow.exe and Interface\AddOns. Start the game again. Use windowed or borderless mode with WoW in front. The executable is an unsigned personal build.
+
+**Linux** — If the guide was installed for you, fully restart the game once. For a fresh install, run `./forever-lantern --install "/absolute/path/to/World of Warcraft/_forever_"` with WoW closed. Use a game folder under your home directory. Open **Forever Lantern** in the application menu or run `./forever-lantern` to use the optional chat feature. It requires X11 or XWayland. Native Wine Wayland capture is unsupported.
+
+For chat, keep the 96 small ForeverLantern_Rnnn modules installed and enabled. They are loaded on demand, separate from the main guide. A full game restart discovers new modules. The installer targets only Lantern's own folders under the selected Forever client. No Retail changes or synchronization between operating systems.
 
 **Updating an existing installation** — Close WoW, quit the companion and replace the old executable. If the panel already recognizes the installation, run the new binary with the install option to update the embedded addon. On Windows, in PowerShell in the extracted folder, use `.\ForeverLantern.exe --install "D:\BATTLE.NET\World of Warcraft\_forever_"` with your own game path. Restart the game completely for the new Lua files.
 
-## Experimental chat
+### Using the link
 
 The companion listens only on [the local control panel](http://127.0.0.1:23471). It does not read the game window at startup. The full build has two independent controls. The desktop **Resume link** action asks for confirmation before reading the game window. The in-game `/lantern link on` setting lasts only until the next UI reload or logout. Neither opt-in is saved. The guide-only package cannot enable the link.
 
@@ -79,7 +96,7 @@ The following describes the experimental integration when both controls are enab
 
 1. With the game in front, type `/lantern test`. A small Lantern badge appears in the top-left corner. Its dark border carries the request to the desktop app. Leave the badge visible. The test stops after two missed replies (about six seconds outside combat). The expected reply begins with “Connected.” No model or login is needed for this test.
 2. On the desktop panel choose **Continue with ChatGPT** and grant plan usage if you want AI answers. Review the selected model and your [usage limits](https://chatgpt.com/settings/usage). The first listed model is selected initially. Your eligible plan allowance or available credits apply. No API key, local model or access to existing ChatGPT conversations is needed.
-3. Click **Ask AI**, type a question and press Enter. **Explain step** asks about the current goal. Or use `/lantern Where do I hand this in?`. Scroll the answer with your mouse wheel. Each request is independent. Check important advice against your quest log.
+3. Open **…** then click **Ask AI**, type a question and press Enter. **Explain step** asks about the current goal. Or use `/lantern Where do I hand this in?`. Scroll the answer with your mouse wheel. Each request is independent. Check important advice against your quest log.
 
 Only the question (up to 440 UTF-8 bytes), class, level, zone, guide mode and up to three suggested steps are included in each AI request. Route details may be shortened to fit. Questions are sent only on request. Do not enter secrets. Cancelling stops waiting for a reply but cannot retract data already sent. The assistant does not play, press keys, click or read process memory.
 

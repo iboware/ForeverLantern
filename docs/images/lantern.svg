@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="304" viewBox="0 0 1200 304" role="img" aria-labelledby="title desc">
+  <title id="title">Forever Lantern</title>
+  <desc id="desc">A glowing lantern and a trail through pine forests to a mountain lookout under a crescent moon.</desc>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#0b1c2a"/><stop offset=".46" stop-color="#235359"/><stop offset=".76" stop-color="#d4925c"/><stop offset="1" stop-color="#f8d094"/>
+    </linearGradient>
+    <linearGradient id="shade">
+      <stop stop-color="#08161e"/><stop offset=".32" stop-color="#091921" stop-opacity=".96"/><stop offset=".63" stop-color="#091921" stop-opacity=".15"/><stop offset="1" stop-color="#091921" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="glow"><stop stop-color="#ffc367" stop-opacity=".58"/><stop offset="1" stop-color="#ffac46" stop-opacity="0"/></radialGradient>
+    <path id="pine" d="M0 0l-5 16 3-2-8 15 6-3-10 14 7-2-11 17 10-4-13 18 18-5v10h6V64l18 5L8 51l10 4L7 38l7 2L4 26l6 3-8-15 3 2Z"/>
+    <g id="wood">
+      <use xlink:href="#pine" transform="translate(0 26) scale(.7)"/><use xlink:href="#pine" transform="translate(18 0)"/>
+      <use xlink:href="#pine" transform="translate(33 35) scale(.55)"/><use xlink:href="#pine" transform="translate(50 13) scale(.84)"/>
+      <use xlink:href="#pine" transform="translate(73 20) scale(.82)"/>
+    </g>
+    <path id="star" d="M0-6 1-1 5 0 1 1 0 6-1 1-5 0-1-1Z" fill="#ffda97"/>
+    <g id="stop"><circle r="10" fill="#142b30" stroke="#f8c575" stroke-width="2"/><circle r="4" fill="#f8c575"/></g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1200V304H0Z"/>
+  <g fill="#e1d7b6">
+    <circle cx="993" cy="68" r="85" fill="url(#glow)" opacity=".42"/>
+    <path d="M1006 43a26 26 0 1 0 11 39 23 23 0 0 1-11-39" fill="#ffdfaa"/>
+    <use xlink:href="#star" x="805" y="46"/><use xlink:href="#star" x="1160" y="37"/><use xlink:href="#star" x="677" y="79"/>
+    <path stroke="#eee2c3" stroke-linecap="round" stroke-width="2.5" d="M1062 82h.3m-118-39h.2M702 26h.1m23 56h.3m145-52h.1m-15 47h.1m-69 7h.1M1084 36h.1m31 24h.1M619 56h.1m206 5h.3M924 86h.3"/>
+  </g>
+  <path fill="#678585" d="M380 208 611 109 688 174 789 98 889 174 987 113 1044 160 1172 94 1200 108V304H380Z"/>
+  <path fill="#375d66" d="M465 220 650 137 715 183 890 63 916 93 926 96 980 151 1006 133 1058 174 1166 88 1200 68V304H465Z"/>
+  <path fill="#aec1ae" d="m807 120 83-57 26 30 10 3 29 30-45-21 6 13-27-32-37 33 12-19Zm275 35 84-67 34-20v9l-44 37 4-13Z"/>
+  <path fill="#24434b" d="m890 64 9 44 31 51-15-13 50 51-108-13 28-45-13 5 15-35-9 10ZM520 220 721 137l123 79 80-36 45 12 126-68 105 13v167H520Z"/>
+  <g fill="#19383d">
+    <use xlink:href="#wood" transform="translate(645 140) scale(.9)"/><use xlink:href="#wood" transform="translate(717 171) scale(.7)"/>
+    <use xlink:href="#wood" transform="translate(776 206) scale(.4)"/><use xlink:href="#wood" transform="translate(904 193) scale(.48)"/>
+    <use xlink:href="#wood" transform="translate(988 151) scale(.62)"/><use xlink:href="#wood" transform="translate(1110 111) scale(.85)"/>
+    <path d="M0 204 655 181 815 226 930 209 1086 152 1200 121V304H0Z"/>
+  </g>
+  <g fill="#0c242b">
+    <path d="M0 210 553 235 722 205 827 251 949 209 1043 177 1073 142 1107 144 1200 173V304H0Z"/>
+    <use xlink:href="#wood" transform="translate(600 108) scale(1.7)"/><use xlink:href="#wood" transform="translate(719 183) scale(.73)"/>
+    <use xlink:href="#wood" transform="translate(930 168) scale(.7)"/><use xlink:href="#wood" transform="translate(1134 65) scale(1.62)"/>
+    <path d="M1076 150 1080 105H1076L1089 85 1102 105H1098L1103 150Z"/>
+    <path d="M1089 89V66L1110 70 1089 76" fill="#f6bc71"/>
+    <path fill="#ffda82" d="M1084 108h10v8h-10zM1087 132h4v11h-4z"/>
+    <circle cx="1089" cy="112" r="45" fill="url(#glow)"/>
+  </g>
+  <path fill="#08191f" d="M0 107Q539 294 761 235T1021 258L1200 175V304H0Z"/>
+  <path fill="url(#shade)" d="M0 0H1200V304H0Z"/>
+  <path fill="none" stroke="#efbb76" stroke-dasharray="4 9" stroke-linecap="round" stroke-width="3" d="M598 272Q653 271 698 239C774 189 790 262 872 239S932 197 1007 190Q1040 188 1089 149"/>
+  <use xlink:href="#stop" x="698" y="239"/><use xlink:href="#stop" x="872" y="239"/><use xlink:href="#stop" x="1007" y="190"/>
+  <g transform="translate(50 74) scale(1.95)" fill="none" stroke="#f4cb82" stroke-width="1.8" stroke-linejoin="round">
+    <circle cx="36" cy="42" r="38" fill="url(#glow)" stroke="none"/>
+    <path d="M36 3L69 40 36 77 3 40Z" stroke="#547979" stroke-width="1"/>
+    <path d="M36 8V2M36 78V72M3 40H10M62 40H69"/><circle cx="36" cy="18" r="5"/>
+    <path d="M19 32L36 21 53 32ZM23 33L26 57H46L49 33M22 61H50"/>
+    <path d="M36 36L29 48 36 55 43 48Z" fill="#efb351" stroke="none"/><path d="M36 43L33 49 36 53 39 49Z" fill="#fff3c8" stroke="none"/>
+  </g>
+  <text x="226" y="110" font-family="Georgia,serif" font-size="29" letter-spacing="9" fill="#f7c677">FOREVER</text>
+  <text x="220" y="190" font-family="Georgia,serif" font-size="88" letter-spacing="-2" fill="#fff1d2">Lantern</text>
+  <text x="226" y="230" font-family="Arial,sans-serif" font-size="22" fill="#a2d9ca">Quest planning for WoW Forever</text>
+</svg>

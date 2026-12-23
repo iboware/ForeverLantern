@@ -63,7 +63,19 @@ print("PASS · live-style log, Questie pickup and hand-in, log-only fallback")
 
 local now=3
 local cells,display,canvas,scheduled={},nil,nil,nil
-local methods={}
+local methods,fonts={},{}
+function methods:SetShown(on)self.visible=on end
+function methods:SetSize(w,h)self.w=w self.h=h end
+function methods:SetHeight(h)self.h=h end
+function methods:SetPoint(a,owner,b,x,y) self.anchor={a,owner,b,x,y} end
+function methods:SetScale(scale) self.scale=scale end
+function methods:GetEffectiveScale()return rawget(self,"scale") or 1 end
+function methods:GetLeft()return 114 end
+function methods:GetTop()return 500 end
+function methods:SetWidth(w)self.w=w end
+function methods:GetHeight()return rawget(self,"h") or 720 end
+function methods:GetVerticalScroll()return rawget(self,"scroll") or 0 end
+function methods:SetVerticalScroll(pos)self.scroll=pos end
 local noop=function()end
 local function obj(parent)
  return setmetatable({parent=parent,scripts={},visible=true},{__index=function(_,k)return methods[k] or noop end})
@@ -75,7 +87,7 @@ function methods:IsShown()return self.visible end
 function methods:GetWidth()return 1280 end
 function methods:GetStringHeight()return 35 end
 function methods:SetText(t)self.text=t end
-function methods:CreateFontString()return obj(self) end
+function methods:CreateFontString()local f=obj(self) fonts[#fonts+1]=f return f end
 function methods:CreateTexture(_,layer)
  local t=obj(self)
  if self.parent==canvas and layer=="OVERLAY" then cells[#cells+1]=t end
@@ -101,6 +113,112 @@ display.scripts.OnEvent(display,"QUEST_LOG_UPDATE")
 display.scripts.OnEvent(display,"QUEST_TURNED_IN",987,210)
 assert(L.db.turns==1 and L.db.questXP==210)
 assert(L.db.mode=="Fastest")
+local function size(w,h)
+    assert(display.w==w and display.h==h,("wrong layout %dx%d"):format(display.w,display.h))
+end
+local function visible(f)
+    while f do
+        if not f.visible then return false end
+        f=rawget(f,"parent")
+    end
+    return true
+end
+local function findLabel(text)
+    local matches={}
+    for _,f in ipairs(fonts) do
+        if visible(f) and (rawget(f,"text") or ""):find(text,1,true) then matches[#matches+1]=f end
+    end
+    return matches
+end
+local function click(name,index)
+    local n=0
+    for _,f in ipairs(findLabel(name)) do
+        local b=f.parent
+        while b and not b.scripts.OnClick do b=rawget(b,"parent") end
+        if b then
+            n=n+1
+            if n==(index or 1) then b.scripts.OnClick(b) return end
+        end
+    end
+    error("no click target for "..name)
+end
+local command=SlashCmdList.FOREVERLANTERN
+size(250,108)
+local scan,objectives=L.scan,C_QuestLog.GetQuestObjectives
+local quest={id=11,title="The Cult of the Damned",xp=900,level=12,
+    objectives={{text="2/8 Dark Enforcer slain",type="monster",numRequired=8,numFulfilled=2},
+                {text="0/8 Dark Neophyte slain",type="monster",numRequired=8,numFulfilled=0}},
+    pins={pin(.51,"do",1),pin(.6,"do",2),pin(.65,"turn")}}
+quest.pins[1].name="Dark Enforcer"
+quest.pins[2].name="Dark Neophyte"
+quest.pins[3].name="Hadric"
+L.scan=function()return {x=.5,y=.5,map=2,level=11,w=4000,h=2667,zone="Hills",quests={[11]=quest}} end
+command("compact")
+display.scripts.OnDragStop(display)
+assert(L.db.position[1]=="TOPLEFT" and L.db.position[3]==114 and L.db.position[4]==-220)
+assert(#findLabel("Kill Dark Enforcer")==1 and #findLabel("2/8 slain")==1)
+assert(#findLabel("900 XP")==0 and #findLabel("The Cult of the Damned")==1)
+click("Fastest")
+click("Balanced")
+assert(L.db.mode=="Balanced")
+click("Route >")
+size(290,278)
+assert(#findLabel("The Cult of the Damned")==1 and #findLabel("900 XP")==2) -- total and one delivery
+assert(#findLabel("3 stops · 1 hand-in · 900 XP")==1)
+assert(#findLabel("Dark Neophyte")==1 and #findLabel("Then turn in")==1)
+assert(display.anchor[4]==114 and display.anchor[5]==-220)
+local planSteps=L.plan
+L.plan=function(...)
+    local planned=planSteps(...)
+    table.insert(planned,2,{id=22,kind="turn",title="Another quest",label="Turn in",quest={xp=100},key="22/turn/0"})
+    return planned
+end
+display.scripts.OnEvent(display,"QUEST_LOG_UPDATE")
+assert(#findLabel("The Cult of the Damned")==2 and #findLabel("Another quest")==1)
+assert(#findLabel("3  Dark Neophyte")==1 and #findLabel("4  Then turn in")==1)
+L.plan=planSteps
+display.scripts.OnEvent(display,"QUEST_LOG_UPDATE")
+assert(#findLabel("The Cult of the Damned")==1 and #findLabel("Another quest")==0)
+InCombatLockdown=val(true)
+display.scripts.OnEvent(display,"PLAYER_REGEN_DISABLED")
+size(205,30)
+C_QuestLog.GetQuestObjectives=val({{numRequired=8,numFulfilled=3}})
+display.scripts.OnEvent(display,"QUEST_LOG_UPDATE")
+assert(#findLabel("3/8")==1)
+InCombatLockdown=val(false)
+display.scripts.OnEvent(display,"PLAYER_REGEN_ENABLED")
+size(290,278)
+click("Then turn in")
+size(250,108)
+assert(L.db.focus=="11/do/1")
+click("...")
+size(304,310)
+click("Combat mini")
+assert(L.db.combatMini==false)
+display.scripts.OnEvent(display,"PLAYER_REGEN_DISABLED")
+size(304,310)
+display.scripts.OnEvent(display,"PLAYER_REGEN_ENABLED")
+click("+",1)
+click("-",2)
+assert(L.db.scale==105 and L.db.opacity==90)
+assert(math.abs(display.anchor[4]*display.scale-114)<.01)
+assert(math.abs(display.anchor[5]*display.scale+220)<.01)
+click("Unlock")
+size(250,108)
+assert(not L.db.focus)
+command("details")
+click("Later")
+assert(L.db.later["11/do/1"])
+command("details")
+click("Restore")
+assert(not next(L.db.later))
+assert(L.location({pin={zone="Other",x=.5,y=.6},dist=200}):match("200 yd"))
+command("reset")
+assert(L.db.scale==nil and L.db.combatMini==nil and L.db.turns==1)
+L.scan=scan
+C_QuestLog.GetQuestObjectives=objectives
+command("fastest")
+print("PASS · compact default, grouped itinerary, lock, menu, combat progress, restoration and resize controls")
 UnitClass=function()return "Priest","PRIEST" end
 SlashCmdList.FOREVERLANTERN("spec 2")
 assert(L.db.tree==2 and L.profile(L.db).name=="Holy")
@@ -126,6 +244,11 @@ L.send("test","")
 assert(not L.active() and not canvas)
 SlashCmdList.FOREVERLANTERN("link on")
 assert(L.linkEnabled and not L.db.linkEnabled)
+click("...")
+click("Ask AI")
+size(350,256)
+click("< Back")
+size(250,108)
 local message
 local reply=L.reply
 function L.reply(text)message=text;reply(text)end

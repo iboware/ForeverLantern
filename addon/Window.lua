@@ -1,19 +1,32 @@
 local _,L=...
 local frame=CreateFrame("Frame","ForeverLanternWindow",UIParent)
-frame:SetSize(350,340)
-frame:SetPoint("LEFT",UIParent,"LEFT",38,55)
+frame:SetSize(250,108)
 frame:SetFrameStrata("MEDIUM")
 frame:SetClampedToScreen(true)
 frame:SetMovable(true)
 frame:EnableMouse(true)
 frame:RegisterForDrag("LeftButton")
-frame:SetScript("OnDragStart",function(self) self:StartMoving() end)
-frame:SetScript("OnDragStop",function(self)
-    self:StopMovingOrSizing()
-    local p,_,rp,x,y=self:GetPoint()
-    L.db.position={p,rp,x,y}
-end)
 frame:Hide()
+
+-- Preserve the visible top left when switching cards, even after a drag
+-- snapped to the bottom or right edge of the screen.
+local function anchor()
+    local p=L.db.position or {"TOPLEFT","TOPLEFT",68,-156}
+    frame:ClearAllPoints()
+    local scale=(L.db.scale or 100)/100
+    frame:SetPoint(p[1],UIParent,p[2],p[3]/scale,p[4]/scale)
+end
+local function remember()
+    local x,y=frame:GetLeft(),frame:GetTop()
+    if x and y then
+        local scale=frame:GetEffectiveScale()/UIParent:GetEffectiveScale()
+        L.db.position={"TOPLEFT","TOPLEFT",x*scale,y*scale-UIParent:GetHeight()}
+        anchor()
+    end
+end
+frame:SetScript("OnDragStart",function(self) self:StartMoving() end)
+frame:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() remember() end)
+
 local gold,teal,white,muted={1,.79,.43},{.45,.91,.80},{.96,.95,.90},{.69,.75,.80}
 local function rect(parent,x,y,w,h,r,g,b,a)
     local t=parent:CreateTexture(nil,"BACKGROUND")
@@ -39,217 +52,456 @@ local function button(parent,x,y,w,title,fn)
     local t=label(b,1,0,w-2,23,"GameFontHighlightSmall",teal)
     t:SetJustifyH("CENTER")
     t:SetText(title)
+    t:SetWordWrap(false)
     b.label=t
     b:SetScript("OnEnter",function() t:SetTextColor(unpack(gold)) end)
     b:SetScript("OnLeave",function() t:SetTextColor(unpack(teal)) end)
     b:SetScript("OnClick",fn)
     return b
 end
+local function line(parent,x,y,w,h,color,font)
+    local t=label(parent,x,y,w,h,font or "GameFontHighlightSmall",color)
+    t:SetWordWrap(false)
+    return t
+end
+local function tip(owner,title,body)
+    GameTooltip:SetOwner(owner,"ANCHOR_RIGHT")
+    GameTooltip:SetText(title)
+    if body then GameTooltip:AddLine(body,.86,.92,.92,true) end
+    GameTooltip:Show()
+end
+local function tooltip(b,title,body)
+    b:SetScript("OnEnter",function(self)
+        self.label:SetTextColor(unpack(gold))
+        tip(self,title,body)
+    end)
+    b:SetScript("OnLeave",function(self)
+        self.label:SetTextColor(unpack(teal))
+        GameTooltip:Hide()
+    end)
+    b:SetScript("OnHide",function(self)
+        if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+    end)
+end
 local bg=frame:CreateTexture(nil,"BACKGROUND",nil,-8)
 bg:SetAllPoints()
-bg:SetColorTexture(.034,.059,.084,.965)
-rect(frame,0,0,350,2,.81,.56,.22)
-local mark=rect(frame,13,10,24,24,1,1,1)
-mark:SetTexture("Interface\\Icons\\INV_Misc_Lantern_01")
-mark:SetTexCoord(.07,.93,.07,.93)
-label(frame,45,7,128,26,"GameFontNormal",gold):SetText("L A N T E R N")
-local state,steps,chosen,first,chatOpen,sessionTurns,marked
-local refresh,waypoint
-local function setMode(name)
-    L.db.mode=name L.db.focus=nil chosen=nil refresh()
+local rim=rect(frame,0,0,250,2,.81,.56,.22)
+local state,steps,chosen,first,sessionTurns,marked
+local refresh,edit,renderRoute,renderDetails
+local linked,fighting=false,false
+local view="card"
+local pages={}
+local function page(id,w,h)
+    local p=CreateFrame("Frame",nil,frame)
+    p:SetPoint("TOPLEFT")
+    p:SetSize(w,h)
+    p:Hide()
+    pages[id]={panel=p,w=w,h=h}
+    return p
 end
-local modes={fastest="Fastest",xp="XP",items="Items",balanced="Balanced",solo="Solo",explore="Explore"}
-local cycle={Fastest="XP",XP="Items",Items="Balanced",Balanced="Solo",Solo="Explore",Explore="Fastest"}
-local mode=button(frame,169,9,93,"Fastest",function()
-    setMode(cycle[L.db.mode] or "Fastest")
-end)
-mode:SetScript("OnEnter",function(self)
-    GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-    GameTooltip:SetText("Click to change your plan")
-    GameTooltip:AddLine("Current log only",1,.78,.47)
-    GameTooltip:AddLine("Fastest · reduce total travel",.8,.85,.9)
-    GameTooltip:AddLine("XP · collect experience earlier",.8,.85,.9)
-    GameTooltip:AddLine("Items · favor usable gear and upgrades",.8,.85,.9)
-    GameTooltip:AddLine("Balanced · combine time, XP and items",.8,.85,.9)
-    GameTooltip:AddLine("Solo and Explore also suggest new quests.",.51,.85,.78)
-    GameTooltip:Show()
-end)
-mode:SetScript("OnLeave",function() GameTooltip:Hide() end)
-local function markerKey(v)
-    local p=v and v.pin
-    if p then return ("%s/%d/%.4f/%.4f"):format(v.key,p.map,p.x,p.y) end
+local card=page("card",250,108)
+local routes=page("route",290,278)
+local info=page("details",304,310)
+local chat=page("chat",350,256)
+local combat=page("combat",205,30)
+local menu=CreateFrame("Frame",nil,frame)
+menu:Hide()
+menu:SetFrameStrata("DIALOG")
+menu:SetSize(148,172)
+menu:EnableMouse(true)
+menu:SetClampedToScreen(true)
+rect(menu,0,0,148,172,.035,.065,.09)
+local function layout()
+    menu:Hide()
+    local active=fighting and L.db and L.db.combatMini~=false and "combat" or view
+    local pageInfo=pages[active]
+    if edit and active~="chat" then edit:ClearFocus() end
+    frame:SetSize(pageInfo.w,pageInfo.h)
+    rim:SetWidth(pageInfo.w)
+    for id,p in pairs(pages) do p.panel:SetShown(id==active) end
+    if L.db then anchor() end
+end
+local function open(id)
+    view=id
+    layout()
+    if id=="route" then renderRoute(true)
+    elseif id=="details" then renderDetails() end
+end
+local function compact() open("card") end
+local function back(parent,name)
+    button(parent,10,7,52,"< Back",compact)
+    line(parent,70,8,121,21,gold,"GameFontNormal"):SetText(name)
 end
 local function hide()
     L.db.hidden=true frame:Hide()
     L.forgetTravel()
     L.navigate(nil) marked=nil
     if L.active and L.active() then L.cancel("Stopped waiting.") end
+    compact()
 end
-button(frame,311,9,26,"X",hide)
-local xp=label(frame,14,39,207,15,"GameFontHighlightSmall",muted)
-local spec=label(frame,220,39,116,15,"GameFontHighlightSmall",teal)
-rect(frame,14,59,322,3,.15,.22,.24)
-local bar=rect(frame,14,59,1,3,.23,.78,.67)
-local action=label(frame,14,69,323,16,"GameFontNormalSmall",gold)
-local title=label(frame,14,86,323,36,"GameFontNormalLarge",white)
-local detail=label(frame,14,124,323,33,"GameFontHighlight",white)
-local loc=label(frame,14,159,323,18,"GameFontHighlightSmall",teal)
-local reward=label(frame,14,180,323,20,"GameFontHighlightSmall",gold)
-local travelInfo=label(frame,14,200,322,17,"GameFontHighlightSmall",teal)
-local focus=button(frame,14,225,69,"Lock",function()
-    if first then
-        if L.db.focus==first.key then L.db.focus=nil else L.db.focus=first.key end
-        refresh()
+local modes={}
+local picks={
+    {"Fastest","Shortest estimated completion time"},
+    {"XP","Prioritize early XP payouts"},
+    {"Items","Prioritize useful gear"},
+    {"Balanced","Balance travel, XP and gear"},
+    {"Solo","Include nearby solo pickups"},
+    {"Explore","Favor new nearby quests"},
+}
+local function setMode(name)
+    menu:Hide()
+    if name~=L.db.mode then
+        L.db.mode=name
+        L.db.focus=nil
+        chosen=nil
     end
-end)
-button(frame,88,225,70,"Later",function()
-    if first then L.db.later[first.key]=time()+600 L.db.focus=nil chosen=nil refresh() end
-end)
-waypoint=button(frame,163,225,78,"Waypoint",function()
+    refresh()
+    if view=="route" then renderRoute(true) end
+end
+for i,pick in ipairs(picks) do
+    local name=pick[1]
+    modes[name:lower()]=name
+    tooltip(button(menu,5,6+(i-1)*27,138,name,function() setMode(name) end),name,pick[2])
+end
+local function modeButton(parent,x)
+    local b=button(parent,x,6,74,"",function(self)
+        if menu:IsShown() then menu:Hide() return end
+        menu:ClearAllPoints()
+        menu:SetPoint("TOPRIGHT",self,"BOTTOMRIGHT",0,-2)
+        if self:GetBottom() and self:GetBottom()<176 then
+            menu:ClearAllPoints()
+            menu:SetPoint("BOTTOMRIGHT",self,"TOPRIGHT",0,2)
+        end
+        menu:Show()
+    end)
+    b.label:SetWidth(59)
+    for i=0,3 do rect(b,60+i,10+i,7-2*i,1,.45,.91,.80) end
+    tooltip(b,"Choose a plan","Four current-log plans and two pickup modes.")
+    return b
+end
+frame:SetScript("OnMouseDown",function() menu:Hide() end)
+local cardMode=modeButton(card,166)
+local routeMode=modeButton(routes,206)
+local function markerKey(v)
+    local p=v and v.pin
+    if p then return ("%s/%d/%.4f/%.4f"):format(v.key,p.map,p.x,p.y) end
+end
+-- Objective text can describe an item even when the map pin names a mob.
+-- Prefer the actual log for non-kill tasks and unknown objective formats.
+local function progress(o)
+    if o and o.numRequired and o.numRequired>0 and o.numFulfilled then
+        return ("%d/%d"):format(o.numFulfilled,o.numRequired)
+    end
+end
+local function describe(v)
+    local o=v.objective
+    local name=v.pin and v.pin.name
+    if v.kind=="turn" then return name and "Turn in to "..name or "Turn in quest","Ready to deliver" end
+    if v.kind=="accept" then return name and "Talk to "..name or "Accept quest","New quest" end
+    local text=o and o.text or ""
+    local count=progress(o)
+    if count and o.type=="monster" then
+        local target=text:match("^%d+/%d+%s+(.+) slain$") or text:match("^(.+) slain:?%s+%d+/%d+$") or text:match("^(.+) slain$")
+        if not target and text=="" then target=name end
+        if target then
+            local left=o.numRequired-o.numFulfilled
+            return "Kill "..target.."  ×"..left,count.." slain",target
+        end
+    end
+    if text=="" then text=v.detail or v.title end
+    if count and text:find(count,1,true) then
+        local clean=text:gsub("^"..count.."%s+",""):gsub(":?%s+"..count.."$","")
+        if clean~="" and clean~=text then return clean,count end
+        count=nil
+    end
+    return text,count or v.why
+end
+local function bearing(v)
+    if v.unreachable then return "No path" end
+    if not v.pin then return "Check log" end
+    if v.trip and v.trip.mode=="Flight" then return "Flight" end
+    if v.heading=="Here" then return "Here" end
+    if v.heading and v.dist then return ("%s  %d yd"):format(v.heading,v.dist+.5) end
+    return v.pin.zone or "See map"
+end
+local title=line(card,10,6,151,22,gold,"GameFontNormal")
+local task=label(card,10,28,230,33,"GameFontHighlight",white)
+local countText=line(card,10,61,126,15,muted)
+local loc=line(card,138,61,102,15,teal)
+loc:SetJustifyH("RIGHT")
+local miniName=line(combat,9,5,141,20,white,"GameFontHighlight")
+local miniCount=line(combat,151,5,45,20,teal)
+miniCount:SetJustifyH("RIGHT")
+local waypoint=button(card,10,80,83,"Waypoint",function()
+    menu:Hide()
     if IsShiftKeyDown and IsShiftKeyDown() then
         L.db.autoPin=not L.db.autoPin
         if not L.db.autoPin then L.navigate(nil) marked=nil end
         refresh()
-        return
-    end
-    if first and first.pin then
+    elseif first and first.pin then
         if L.navigate(first) then marked=markerKey(first) else print("Lantern · Enable Shortest Path Forever or TomTom.") end
     else print("Lantern · No verified coordinates for this step.") end
 end)
-waypoint:SetScript("OnEnter",function(self)
-    GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-    GameTooltip:SetText("Route guidance")
-    GameTooltip:AddLine("Click to mark this step. Shift-click to toggle automatic waypoints for new steps.",.8,.85,.9,true)
-    GameTooltip:Show()
-end)
-waypoint:SetScript("OnLeave",function() GameTooltip:Hide() end)
-local follow=label(frame,14,257,170,15,"GameFontNormalSmall",gold)
-local nextRows={}
-for i=1,2 do
-    local n=i+1
-    local row=button(frame,14,276+27*(i-1),322,"",function()
-        local target=steps[n]
-        if not target then return end
-        if target.forecast then
-            for _,v in ipairs(steps) do
-                if v.id==target.id and v.kind=="do" then target=v break end
-            end
-        end
-        if not target.forecast then L.db.focus=target.key refresh() end
-    end)
-    row.label:SetJustifyH("LEFT")
-    nextRows[i]=row
+tooltip(waypoint,"Route guidance","Click to mark this step. Shift-click to toggle automatic waypoints.")
+local function showRoute()
+    if view=="route" then compact() else open("route") end
 end
-button(frame,265,252,71,"Restore",function() L.db.later={} L.db.focus=nil chosen=nil refresh() end)
--- The guide works without the desktop integration files. Opt-in is per UI session.
-local linked=false
-local info=CreateFrame("Frame",nil,frame)
-info:SetPoint("TOPLEFT",frame,"TOPLEFT",0,-339)
-info:SetSize(350,221)
-info:Hide()
-rect(info,14,0,322,1,.25,.30,.31)
-label(info,14,7,320,18,"GameFontNormalSmall",gold):SetText("STEP DETAILS")
-local explanation=label(info,14,33,322,166,"GameFontHighlight",white)
-explanation:SetJustifyV("TOP")
-label(info,14,202,322,17,"GameFontHighlightSmall",teal):SetText("In-game guide  ·  Desktop link off")
-local chat=CreateFrame("Frame",nil,frame)
-chat:SetSize(350,221)
-chat:SetPoint("TOPLEFT",frame,"TOPLEFT",0,-339)
-chat:Hide()
-local routes,routeOpen
-local function layout()
-    frame:SetHeight((chatOpen or routeOpen) and 570 or 340)
-    routes:SetShown(routeOpen==true)
-    chat:SetShown(chatOpen==true and linked)
-    info:SetShown(chatOpen==true and not linked)
+button(card,100,80,78,"Route >",showRoute)
+local more=button(card,185,80,55,"...",function() open("details") end)
+tooltip(more,"Details and controls","Rewards, progress, lock, defer, log, optional chat and appearance.")
+local function renderCard()
+    cardMode.label:SetText(L.db.mode)
+    routeMode.label:SetText(L.db.mode)
+    waypoint.label:SetText(L.db.autoPin and "Auto pin" or "Waypoint")
+    if first then
+        local text,amount,short=describe(first)
+        title:SetText(first.title)
+        task:SetText(text)
+        countText:SetText((L.db.focus==first.key and "Locked · " or "")..(amount or ""))
+        loc:SetText(bearing(first))
+        miniName:SetText(short or (first.kind=="do" and text) or (first.pin and first.pin.name) or first.title)
+        miniCount:SetText(progress(first.objective) or first.label)
+    else
+        local paused=next(L.db.later)~=nil
+        title:SetText("Forever Lantern")
+        task:SetText(paused and "Steps deferred" or "No open steps")
+        countText:SetText(paused and "Use ... to restore" or "Try Solo or Explore")
+        loc:SetText(state.zone)
+        miniName:SetText("Lantern")
+        miniCount:SetText("—")
+    end
 end
-local function showChat(v)
-    chatOpen=v
-    if v then routeOpen=false end
-    layout()
-end
-routes=CreateFrame("Frame",nil,frame)
-routes:SetSize(350,227)
-routes:SetPoint("TOPLEFT",frame,"TOPLEFT",0,-339)
-routes:Hide()
-rect(routes,14,0,322,1,.25,.30,.31)
-local header=label(routes,14,5,322,18,"GameFontNormalSmall",gold)
+
+back(routes,"ROUTE")
+local header=line(routes,10,34,270,18,muted)
+local hint=line(routes,10,254,270,18,muted)
 local routeScroll=CreateFrame("ScrollFrame",nil,routes)
-routeScroll:SetPoint("TOPLEFT",routes,"TOPLEFT",14,-28)
-routeScroll:SetSize(322,171)
+routeScroll:SetPoint("TOPLEFT",routes,"TOPLEFT",10,-55)
+routeScroll:SetSize(270,195)
 local list=CreateFrame("Frame",nil,routeScroll)
-list:SetSize(321,171)
+list:SetSize(269,195)
 routeScroll:SetScrollChild(list)
+local thumb=rect(routes,283,55,2,195,.32,.65,.59)
+local function scrollTo(y)
+    local limit=math.max(0,list:GetHeight()-195)
+    local pos=math.min(limit,math.max(0,y))
+    routeScroll:SetVerticalScroll(pos)
+    thumb:SetShown(limit>0)
+    if limit>0 then
+        local size=math.max(14,195*195/(limit+195))
+        thumb:SetHeight(size)
+        thumb:ClearAllPoints()
+        thumb:SetPoint("TOPLEFT",routes,"TOPLEFT",283,-55-(195-size)*pos/limit)
+    end
+end
 routeScroll:EnableMouseWheel(true)
 routeScroll:SetScript("OnMouseWheel",function(self,by)
-    self:SetVerticalScroll(math.max(0,math.min(self:GetVerticalScrollRange(),self:GetVerticalScroll()-by*56)))
+    scrollTo(self:GetVerticalScroll()-by*44)
 end)
-local hint=label(routes,14,202,322,20,"GameFontHighlightSmall",muted)
-local lines={}
 local function duration(sec)
     if not sec then return "?" end
     return sec<60 and "<1m" or ("~%dm"):format(math.ceil(sec/60))
 end
-local function renderRoute()
-    if not routeOpen then return end
+local function focusStep(v)
+    if v.forecast then
+        for _,step in ipairs(steps) do
+            if step.id==v.id and step.kind=="do" then v=step break end
+        end
+    end
+    if not v.forecast then L.db.focus=v.key compact() refresh() end
+end
+local function makeRow()
+    local b=CreateFrame("Button",nil,list)
+    b:SetWidth(269)
+    local r={button=b,heading=line(b,4,0,261,23,gold,"GameFontNormal")}
+    local block=CreateFrame("Frame",nil,b)
+    block:SetPoint("BOTTOMLEFT")
+    block:SetSize(269,43)
+    r.tint=rect(block,0,0,269,43,.08,.14,.17)
+    r.text=line(block,4,3,214,18,white,"GameFontHighlight")
+    r.eta=line(block,220,3,44,18,teal)
+    r.eta:SetJustifyH("RIGHT")
+    r.sub=line(block,4,22,261,17,muted)
+    b:SetScript("OnClick",function() if r.step then focusStep(r.step) end end)
+    b:SetScript("OnEnter",function(self)
+        local v=r.step
+        if not v then return end
+        r.tint:SetAlpha(1)
+        local data={v.detail,L.location(v),L.tripText(v)}
+        if v.kind=="turn" then data[#data+1]=L.rewardText(v.quest) end
+        data[#data+1]=v.forecast and "Preview · Click to lock the next objective." or "Click to lock this step."
+        tip(self,v.title,table.concat(data,"\n"))
+    end)
+    b:SetScript("OnLeave",function() r.tint:SetAlpha(.55) GameTooltip:Hide() end)
+    b:SetScript("OnHide",function(self) if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
+    return r
+end
+local function quantity(n,noun)
+    return n.." "..noun..(n==1 and "" or "s")
+end
+local lines={}
+renderRoute=function(reset)
+    if not steps then return end
     local totals=steps.summary
     if totals then
-        local known=totals.turns>totals.missing
-        local xpText=known and ((totals.estimate and "~" or "")..totals.xp..(totals.missing>0 and "+" or "").." XP") or "XP ?"
-        header:SetText(("%d stops  ·  %d hand-ins  ·  %s  ·  %s"):format(
-            totals.mapped,totals.turns,xpText,duration(totals.mapped>0 and totals.seconds or nil)))
-        hint:SetText(("%d/%d routed · %d flights · %d unplaced · * future"):format(
-            totals.measured,totals.mapped,totals.flights,totals.unknown))
+        local xp=totals.turns>totals.missing and ((totals.estimate and "~" or "")..totals.xp..(totals.missing>0 and "+" or "").." XP") or "XP ?"
+        header:SetText(("%s · %s · %s · %s"):format(
+            quantity(totals.mapped,"stop"),quantity(totals.turns,"hand-in"),xp,duration(totals.mapped>0 and totals.seconds or nil)))
+        hint:SetText(("%d/%d routed · %s · %d unplaced"):format(
+            totals.measured,totals.mapped,quantity(totals.flights,"flight"),totals.unknown))
     else
-        header:SetText("Choose Fastest to plan your current log")
-        hint:SetText("Scroll to see more suggestions.")
+        header:SetText("Nearby steps · Choose Fastest for travel times")
+        hint:SetText("Click a step to lock it.")
     end
-    list:SetHeight(math.max(171,#steps*57))
-    for i=1,math.max(#steps,#lines) do
-        if not lines[i] then
-            local row=CreateFrame("Frame",nil,list)
-            row:SetPoint("TOPLEFT",list,"TOPLEFT",0,-(i-1)*57)
-            row:SetSize(321,56)
-            if i%2==1 then rect(row,0,0,321,56,.07,.13,.16) end
-            lines[i]={row=row,
-                text=label(row,4,0,265,18,"GameFontHighlightSmall",white),
-                eta=label(row,270,0,48,18,"GameFontHighlightSmall",teal),
-                target=label(row,4,17,313,18,"GameFontHighlightSmall",muted),
-                reward=label(row,4,34,313,18,"GameFontHighlightSmall",gold)}
+    if #steps==0 then header:SetText("No open steps") end
+    -- Group only adjacent steps. Reordering here would change the actual trip.
+    local y,previous=0,nil
+    for i,v in ipairs(steps) do
+        if not lines[i] then lines[i]=makeRow() end
+        local r=lines[i]
+        r.step=v
+        local new=v.id~=previous
+        local height=new and 68 or 45
+        r.button:ClearAllPoints()
+        r.button:SetPoint("TOPLEFT",list,"TOPLEFT",0,-y)
+        r.button:SetHeight(height)
+        r.button:Show()
+        r.heading:SetShown(new)
+        r.heading:SetText(new and v.title or "")
+        r.tint:SetAlpha(.55)
+        local text,_,short=describe(v)
+        if short then text=short.." · "..progress(v.objective)
+        elseif v.kind=="do" and v.objective and v.objective.text and v.objective.text~="" then
+            text=v.objective.text
         end
-        local r,v=lines[i],steps[i]
-        r.row:SetShown(v~=nil)
-        if v then
-            r.text:SetText(i..". "..(v.forecast and "Turn in*" or v.label).." · "..v.title)
-            r.eta:SetText(duration(v.eta))
-            local point=v.pin and ("%s %.1f, %.1f"):format(v.pin.zone or "",v.pin.x*100,v.pin.y*100) or "No marker"
-            local via=L.tripText(v)
-            r.target:SetText((via~="" and via.." / " or "")..point.."  ·  "..(v.pin and v.pin.name or v.detail))
-            r.reward:SetText(v.kind=="accept" and "New quest" or L.rewardText(v.quest))
+        local p=v.pin
+        local place=p and ("%.1f, %.1f"):format(p.x*100,p.y*100) or "No marker"
+        if p and p.map~=state.map and p.zone then place=p.zone.."  "..place end
+        local via=L.tripText(v)
+        if v.kind=="turn" then
+            text=(v.forecast and "Then turn in" or "Turn in").." · "..L.rewardText(v.quest)
+            if p and p.name then place=p.name.." · "..place end
+        elseif v.kind=="accept" then
+            text="Accept"..(p and p.name and " · "..p.name or "")
         end
+        r.text:SetText(i.."  "..text)
+        r.text:SetTextColor(unpack(v.kind=="turn" and gold or i==1 and teal or white))
+        r.eta:SetText(v.eta and duration(v.eta) or "")
+        r.sub:SetText(place..(via~="" and (" · "..via) or ""))
+        previous=v.id
+        y=y+height
     end
+    for i=#steps+1,#lines do lines[i].step=nil lines[i].button:Hide() end
+    list:SetHeight(math.max(195,y))
+    scrollTo(reset and 0 or routeScroll:GetVerticalScroll())
 end
-local function showRoute()
-    routeOpen=not routeOpen
-    if routeOpen then chatOpen=false routeScroll:SetVerticalScroll(0) end
-    layout()
-    refresh()
-end
-button(frame,186,252,74,"Route",showRoute)
 
-local details=button(frame,246,225,90,"Details",function() showChat(not chatOpen) end)
-button(frame,268,9,38,"Log",function()
+back(info,"DETAILS")
+button(info,237,7,57,"Hide",hide)
+local xp=line(info,10,36,185,17,muted)
+local spec=line(info,196,36,98,17,teal)
+spec:SetJustifyH("RIGHT")
+rect(info,10,56,284,2,.15,.22,.24)
+local bar=rect(info,10,56,1,2,.23,.78,.67)
+local infoScroll=CreateFrame("ScrollFrame",nil,info)
+infoScroll:SetPoint("TOPLEFT",info,"TOPLEFT",10,-65)
+infoScroll:SetSize(284,118)
+local description=CreateFrame("Frame",nil,infoScroll)
+description:SetSize(283,118)
+infoScroll:SetScrollChild(description)
+local explanation=label(description,0,0,282,118,"GameFontHighlight",white)
+explanation:SetJustifyV("TOP")
+infoScroll:EnableMouseWheel(true)
+infoScroll:SetScript("OnMouseWheel",function(self,by)
+    self:SetVerticalScroll(math.max(0,math.min(self:GetVerticalScrollRange(),self:GetVerticalScroll()-by*32)))
+end)
+local lock=button(info,10,189,65,"Lock",function()
+    if first then
+        if L.db.focus==first.key then L.db.focus=nil else L.db.focus=first.key end
+        compact() refresh()
+    end
+end)
+button(info,81,189,65,"Later",function()
+    if first then L.db.later[first.key]=time()+600 L.db.focus=nil chosen=nil compact() refresh() end
+end)
+button(info,152,189,72,"Restore",function()
+    L.db.later={} L.db.focus=nil chosen=nil compact() refresh()
+end)
+button(info,230,189,64,"Log",function()
     if first and first.kind~="accept" and QuestMapFrame_OpenToQuestDetails then
         QuestMapFrame_OpenToQuestDetails(first.id)
     elseif ToggleQuestLog then ToggleQuestLog()
     elseif ToggleWorldMap then ToggleWorldMap() end
 end)
-rect(chat,14,0,322,1,.25,.30,.31)
-local caption=label(chat,14,6,323,18,"GameFontNormalSmall",gold)
+local miniToggle=button(info,10,218,137,"",function()
+    L.db.combatMini=L.db.combatMini==false
+    layout() refresh()
+end)
+local ai=button(info,153,218,141,"Ask AI",function() if linked then open("chat") end end)
+local off=line(info,153,218,141,23,muted)
+off:SetJustifyH("CENTER")
+off:SetText("Desktop link off")
+local function appearance()
+    frame:SetScale((L.db.scale or 100)/100)
+    bg:SetColorTexture(.034,.059,.084,(L.db.opacity or 95)/100)
+    anchor()
+end
+local function setting(y,name,key,default,lo,hi)
+    local text=line(info,10,y,168,23,muted)
+    local function adjust(delta)
+        L.db[key]=math.max(lo,math.min(hi,(L.db[key] or default)+delta))
+        appearance() refresh()
+    end
+    button(info,185,y,51,"-",function() adjust(-5) end)
+    button(info,242,y,52,"+",function() adjust(5) end)
+    return function() text:SetText(name.."  ·  "..(L.db[key] or default).."%") end
+end
+local showScale=setting(247,"Scale","scale",100,75,140)
+local showOpacity=setting(276,"Background","opacity",95,40,100)
+local lastDescription
+renderDetails=function()
+    if not state then return end
+    local profile=state.profile
+    local fraction=UnitXP("player")/math.max(1,UnitXPMax("player"))
+    bar:SetWidth(math.max(1,284*math.min(1,fraction)))
+    xp:SetText(("Lv %d · %.0f%% XP · %d done (+%d)"):format(
+        state.level,fraction*100,L.db.turns,L.db.turns-sessionTurns))
+    spec:SetText(profile and (profile.name..(profile.source=="default" and " ?" or "")) or "Class fallback")
+    ai:SetShown(linked) off:SetShown(not linked)
+    lock.label:SetText(L.db.focus and "Unlock" or "Lock")
+    miniToggle.label:SetText(L.db.combatMini==false and "Combat mini · Off" or "Combat mini · On")
+    showScale() showOpacity()
+    local v=first
+    local data={"No open steps. Restore deferred steps or try Solo."}
+    if v then
+        data={v.title,v.detail,L.location(v)}
+        local trip=L.tripText(v)
+        if trip~="" then data[#data+1]=trip end
+        if v.trip and v.trip.tip then data[#data+1]=v.trip.tip end
+        if v.kind~="accept" then data[#data+1]=L.rewardText(v.quest) end
+        if v.quest.best and v.quest.best.points and profile then
+            data[#data+1]="Estimated points against equipped gear for "..profile.name.."."
+        end
+    end
+    explanation:SetHeight(0)
+    explanation:SetText(table.concat(data,"\n"))
+    local h=math.max(118,explanation:GetStringHeight()+6)
+    description:SetHeight(h) explanation:SetHeight(h)
+    local key=v and v.key
+    if key~=lastDescription then infoScroll:SetVerticalScroll(0) end
+    lastDescription=key
+end
+
+back(chat,"ASK AI")
+local chatBody=CreateFrame("Frame",nil,chat)
+chatBody:SetPoint("TOPLEFT",chat,"TOPLEFT",0,-34)
+chatBody:SetSize(350,221)
+rect(chatBody,14,0,322,1,.25,.30,.31)
+local caption=label(chatBody,14,6,323,18,"GameFontNormalSmall",gold)
 caption:SetText("ASK ABOUT THIS STEP")
-local scroll=CreateFrame("ScrollFrame",nil,chat)
+local scroll=CreateFrame("ScrollFrame",nil,chatBody)
 scroll:SetSize(320,106)
-scroll:SetPoint("TOPLEFT",chat,"TOPLEFT",15,-28)
+scroll:SetPoint("TOPLEFT",chatBody,"TOPLEFT",15,-28)
 local body=CreateFrame("Frame",nil,scroll)
 body:SetSize(318,106)
 scroll:SetScrollChild(body)
@@ -267,9 +519,9 @@ function L.reply(text)
     scroll:SetVerticalScroll(0)
 end
 L.reply("Open Forever Lantern on your computer and choose Continue with ChatGPT. Use /lantern test to check the link offline. Send shares your question, level, class, zone and up to three steps.")
-rect(chat,14,142,322,28,.087,.13,.16)
-local edit=CreateFrame("EditBox",nil,chat)
-edit:SetPoint("TOPLEFT",chat,"TOPLEFT",20,-142)
+rect(chatBody,14,142,322,28,.087,.13,.16)
+edit=CreateFrame("EditBox",nil,chatBody)
+edit:SetPoint("TOPLEFT",chatBody,"TOPLEFT",20,-142)
 edit:SetSize(310,28)
 edit:SetFontObject("GameFontHighlight")
 edit:SetMaxBytes(440)
@@ -283,16 +535,16 @@ local function ask(q,offline)
     if L.active() then return end
     if not q or not q:find("%S") then edit:SetFocus() return end
     if not state then refresh() end
-    showChat(true)
+    open("chat")
     edit:ClearFocus()
     caption:SetText(offline and "OFFLINE LINK TEST" or "Q  ·  "..q:gsub("|","||"))
     L.send(q,offline and "" or L.context(state,steps))
 end
 edit:SetScript("OnEnterPressed",function(self) ask(self:GetText()) end)
-button(chat,14,176,107,"Explain step",function() ask("How do I complete step 1? Give precise short directions.") end)
-button(chat,126,176,81,"Cancel",function() if L.active and L.active() then L.cancel("Stopped waiting. A sent request may still complete.") end end)
-button(chat,212,176,124,"Send",function() ask(edit:GetText()) end)
-label(chat,14,201,323,17,"GameFontHighlightSmall",muted):SetText("External link  ·  Shares your question and route on send")
+button(chatBody,14,176,107,"Explain step",function() ask("How do I complete step 1? Give precise short directions.") end)
+button(chatBody,126,176,81,"Cancel",function() if L.active and L.active() then L.cancel("Stopped waiting. A sent request may still complete.") end end)
+button(chatBody,212,176,124,"Send",function() ask(edit:GetText()) end)
+label(chatBody,14,201,323,17,"GameFontHighlightSmall",muted):SetText("External link  ·  Shares your question and route on send")
 local function setLink(on)
     if on and not L.send then
         print("Lantern · This guide-only installation has no desktop link.")
@@ -301,27 +553,12 @@ local function setLink(on)
     linked=on
     L.linkEnabled=on
     if not on and L.active and L.active() then L.cancel("Stopped waiting.") end
-    details.label:SetText(on and "Ask AI" or "Details")
-    showChat(false)
+    compact()
     if on then
         print("Lantern · Experimental link enabled until reload. External game data access has no confirmed Blizzard approval. /lantern link off disables it.")
     else
         print("Lantern · Desktop requests disabled. Quit the desktop app to stop its screen checks.")
     end
-end
-local function describeStep(v,profile)
-    if not v then return "Choose a quest in your log or switch to Solo to find pickups." end
-    local nextAction=v.kind=="turn" and "Turn in" or v.kind=="accept" and "Pick up" or "Work on"
-    local lines={nextAction.." "..v.title,v.detail,L.location(v)}
-    local trip=L.tripText(v)
-    if trip~="" then lines[#lines+1]=trip end
-    if v.kind~="accept" then
-        lines[#lines+1]=L.rewardText(v.quest)
-        if profile and v.quest.best and v.quest.best.points then
-            lines[#lines+1]="Estimated points against equipped gear for "..profile.name.."."
-        end
-    end
-    return table.concat(lines,"\n")
 end
 local function update()
     if not L.db or not frame:IsShown() or InCombatLockdown() then return end
@@ -329,49 +566,22 @@ local function update()
     local db=L.db
     steps=L.plan(state,db,chosen,time())
     first=steps[1]
-    explanation:SetText(describeStep(first,state.profile))
     chosen=first and first.key
     if marked and markerKey(first)~=marked then L.navigate(nil) marked=nil end
     if db.autoPin and not marked and first and first.pin and L.navigate(first) then marked=markerKey(first) end
-    waypoint.label:SetText(db.autoPin and "Auto pin" or "Waypoint")
     if chosen then db.previous=chosen end
-    mode.label:SetText(db.mode.."  >")
-    reward:SetText(first and (first.kind=="accept" and "New quest" or L.rewardText(first.quest)) or "")
-    focus.label:SetText(db.focus and "Unlock" or "Lock")
-    local fraction=UnitXP("player")/math.max(1,UnitXPMax("player"))
-    bar:SetWidth(math.max(1,322*math.min(1,fraction)))
-    xp:SetText(("Lv %d · %.0f%% XP · %d done (+%d)"):format(
-        state.level,fraction*100,db.turns,db.turns-sessionTurns))
-    local profile=state.profile
-    spec:SetText(profile and (profile.name..(profile.source=="default" and " ?" or "")) or "Class fallback")
-    local via=L.tripText(first)
-    if first and first.trip and first.trip.tip and first.trip.mode~="Walk" then
-        via=via.." · "..first.trip.tip
-    end
-    if via=="" and first then via=state.travel and "Direct estimate · checking routes" or "Direct estimate" end
-    travelInfo:SetText(via)
-    if first then
-        action:SetText(first.label:upper().."   ·   "..first.why)
-        title:SetText(first.title)
-        detail:SetText(first.detail)
-        loc:SetText(L.location(first))
-    else
-        local paused=next(db.later)~=nil
-        action:SetText("ROUTE CHECK")
-        title:SetText(paused and "Steps deferred" or "No open steps here")
-        detail:SetText(paused and "Restore deferred steps or wait ten minutes." or
-            L.routeModes[db.mode] and "Switch to Solo or Explore to include pickups." or
-            state.linked and "Check the next quest hub or switch to Explore." or "Enable Questie for nearby quest suggestions.")
-        loc:SetText(state.zone)
-    end
-    local totals=steps.summary
-    follow:SetText(totals and totals.mapped>0 and ("NEXT  ·  %d stops  ·  %s"):format(totals.mapped,duration(totals.seconds)) or ("UP NEXT  ·  %d open"):format(#steps))
-    renderRoute()
-    for i,row in ipairs(nextRows) do
-        local v=steps[i+1]
-        row.label:SetText(v and ("   "..(i+1).."   "..v.label.."  ·  "..v.title) or
-            (i==1 and (state.linked and "   Waiting for your next objective" or "   Quest log only  ·  Questie markers unavailable") or ""))
-    end
+    renderCard()
+    if view=="route" then renderRoute(false)
+    elseif view=="details" then renderDetails() end
+end
+-- In combat only refresh the counter of the last target, without scanning,
+-- navigating or reranking the quest log. Ignore restricted objective data.
+local function combatProgress()
+    if not first or first.kind~="do" or not first.index then return end
+    local objectives=C_QuestLog.GetQuestObjectives(first.id)
+    local objective=objectives and objectives[first.index]
+    local n=progress(objective)
+    if n then miniCount:SetText(n) end
 end
 local reported
 refresh=function()
@@ -387,6 +597,15 @@ local function queue()
     C_Timer.After(.35,function() queued=nil refresh() end)
 end
 frame:SetScript("OnEvent",function(_,event,...)
+    if event~="PLAYER_LOGIN" and not L.db then return end
+    if event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_REGEN_ENABLED" then
+        fighting=event=="PLAYER_REGEN_DISABLED"
+        layout()
+        if fighting then return end
+    elseif event=="QUEST_LOG_UPDATE" and fighting then
+        pcall(combatProgress)
+        return
+    end
     if event=="TAXIMAP_OPENED" or event=="TAXIMAP_CLOSED" or event=="ZONE_CHANGED_NEW_AREA"
         or event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_MOUNT_DISPLAY_CHANGED" then L.forgetTravel() end
     if event=="TRAIT_CONFIG_UPDATED" or event=="PLAYER_TALENT_UPDATE" then L.resetSpec() end
@@ -394,12 +613,13 @@ frame:SetScript("OnEvent",function(_,event,...)
         ForeverLanternProgress=ForeverLanternProgress or {}
         L.db=ForeverLanternProgress
         local d=L.db
-        d.mode=cycle[d.mode] and d.mode or "Fastest" d.later=d.later or {} d.turns=d.turns or 0
+        d.mode=modes[(d.mode or ""):lower()] or "Fastest" d.later=d.later or {} d.turns=d.turns or 0
         sessionTurns=d.turns
         chosen=d.previous
-        if d.position then
-            local p=d.position frame:ClearAllPoints() frame:SetPoint(p[1],UIParent,p[2],p[3],p[4])
-        end
+        fighting=InCombatLockdown()
+        appearance()
+        if d.position and d.position[1]~="TOPLEFT" then remember() end
+        layout()
         if not d.hidden then frame:Show() end
         C_Timer.NewTicker(4,function() if frame:IsShown() then refresh() end end)
         print("Lantern · /lantern opens your guide. /lantern route shows your itinerary.")
@@ -413,7 +633,7 @@ frame:SetScript("OnEvent",function(_,event,...)
     queue()
 end)
 for _,e in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","QUEST_LOG_UPDATE","QUEST_TURNED_IN",
-    "QUEST_ACCEPTED","QUEST_REMOVED","PLAYER_XP_UPDATE","PLAYER_EQUIPMENT_CHANGED","PLAYER_LEVEL_UP","ZONE_CHANGED_NEW_AREA","PLAYER_REGEN_ENABLED"}) do frame:RegisterEvent(e) end
+    "QUEST_ACCEPTED","QUEST_REMOVED","PLAYER_XP_UPDATE","PLAYER_EQUIPMENT_CHANGED","PLAYER_LEVEL_UP","ZONE_CHANGED_NEW_AREA","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED"}) do frame:RegisterEvent(e) end
 for _,event in ipairs({"TAXIMAP_OPENED","TAXIMAP_CLOSED","PLAYER_MOUNT_DISPLAY_CHANGED","TRAIT_CONFIG_UPDATED","PLAYER_TALENT_UPDATE"}) do
     pcall(frame.RegisterEvent,frame,event)
 end
@@ -425,7 +645,8 @@ SlashCmdList.FOREVERLANTERN=function(text)
     if text=="" and frame:IsShown() then hide() return end
     frame:Show() L.db.hidden=false
     if text=="reset" then
-        L.db.position=nil frame:ClearAllPoints() frame:SetPoint("LEFT",UIParent,"LEFT",38,55)
+        L.db.position=nil L.db.scale=nil L.db.opacity=nil L.db.combatMini=nil
+        appearance() compact()
         L.db.later={} L.db.focus=nil chosen=nil
     end
     refresh()
@@ -444,12 +665,15 @@ SlashCmdList.FOREVERLANTERN=function(text)
     elseif text=="link off" then setLink(false)
     elseif modes[text:lower()] then setMode(modes[text:lower()])
     elseif text=="route" then showRoute()
+    elseif text=="compact" then compact()
+    elseif text=="details" then open("details")
+    elseif text=="chat" and linked then open("chat")
     elseif text=="help" then
         print("Lantern · /lantern fastest, xp, items or balanced plans the current log. /lantern route displays every step.")
-        print("Solo and Explore also suggest new quests. Click a suggested row to lock its next available step.")
+        print("Solo and Explore also suggest new quests. Click a route step to lock it.")
         print("Later defers a step for 10 minutes. Restore brings it back. Shift-click Waypoint for auto pins.")
         print("/lantern spec shows your weights profile. /lantern spec 1, 2, 3 or auto changes it.")
-        print("/lantern show, reset or stats. Details explains the current step in game.")
+        print("/lantern show, reset or stats. Use ... for details, controls and resizing.")
     elseif text=="test" then ask("LANTERN_PING",true)
     elseif text=="stats" then
         print(("Lantern · %d turn-ins · %d quest XP since installation"):format(L.db.turns,L.db.questXP or 0))

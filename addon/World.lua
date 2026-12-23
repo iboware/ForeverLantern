@@ -148,7 +148,7 @@ function L.location(v)
     if not v or not v.pin then return "No verified marker  ·  Check the quest log" end
     local p=v.pin
     return ("%s  %.1f, %.1f"):format(p.zone or "",p.x*100,p.y*100) ..
-        (v.dist and ("  ·  %s  %d yd"):format(v.heading,v.dist+.5) or "")
+        (v.dist and ("  ·  %s%d yd"):format(v.heading and (v.heading.."  ") or "",v.dist+.5) or "")
 end
 local marker
 function L.navigate(v)

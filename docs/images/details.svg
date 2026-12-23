@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="712" viewBox="0 0 640 356" font-family="Arial, sans-serif" role="img" aria-labelledby="title">
+<title id="title">Example reward comparison and display controls in the Details view</title>
+<defs><linearGradient id="forest" x2="1" y2="0.35"><stop stop-color="#1b4144"/><stop offset="1" stop-color="#10242c"/></linearGradient></defs>
+<rect width="640" height="356" fill="url(#forest)"/>
+<g stroke="#9cd5c7" stroke-width=".6" opacity=".11" fill="none">
+<path d="M-50 306q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 299q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 292q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 285q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 278q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 271q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 264q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 257q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 250q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 243q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 236q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 229q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 222q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+</g>
+<g transform="translate(24 23)" font-family="Georgia, serif" xml:space="preserve">
+<rect width="304" height="310" fill="#091118" stroke="#375258" stroke-width=".6"/>
+<rect x="0" y="0" width="304" height="2" fill="#cf8f38" opacity="1.00"/>
+<rect x="10" y="7" width="52" height="23" fill="#1f3038" opacity="1.00"/>
+<rect x="237" y="7" width="57" height="23" fill="#1f3038" opacity="1.00"/>
+<rect x="10" y="56" width="284" height="2" fill="#26383d" opacity="1.00"/>
+<rect x="10" y="56" width="130.64" height="2" fill="#3bc7ab" opacity="1.00"/>
+<rect x="10" y="189" width="65" height="23" fill="#1f3038" opacity="1.00"/>
+<rect x="81" y="189" width="65" height="23" fill="#1f3038" opacity="1.00"/>
+<rect x="152" y="189" width="72" height="23" fill="#1f3038" opacity="1.00"/>
+<rect x="230" y="189" width="64" height="23" fill="#1f3038" opacity="1.00"/>
+<rect x="10" y="218" width="137" height="23" fill="#1f3038" opacity="1.00"/>
+<rect x="185" y="247" width="51" height="23" fill="#1f3038" opacity="1.00"/>
+<rect x="242" y="247" width="52" height="23" fill="#1f3038" opacity="1.00"/>
+<rect x="185" y="276" width="51" height="23" fill="#1f3038" opacity="1.00"/>
+<rect x="242" y="276" width="52" height="23" fill="#1f3038" opacity="1.00"/>
+<text x="36" y="22.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">&lt; Back</text>
+<text x="70" y="23.12" fill="#ffc96e" font-size="14" text-anchor="start">DETAILS</text>
+<text x="265.5" y="22.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">Hide</text>
+<text x="10" y="48.33" fill="#b0bfcc" font-size="11.6" text-anchor="start">Lv 22 · 46% XP · 1 done (+1)</text>
+<text x="294" y="48.33" fill="#73e8cc" font-size="11.6" text-anchor="end">Frost</text>
+<text x="10" y="79.00" fill="#f5f2e6" font-size="14" text-anchor="start">A Warden's Errand</text>
+<text x="10" y="95.00" fill="#f5f2e6" font-size="14" text-anchor="start">Talk to Warden Hale</text>
+<text x="10" y="111.00" fill="#f5f2e6" font-size="14" text-anchor="start">Valley  60.0, 50.0  ·  E  400 yd</text>
+<text x="10" y="127.00" fill="#f5f2e6" font-size="14" text-anchor="start">850 XP   /   +6.5 pts · Moonwoven Gloves</text>
+<text x="10" y="143" fill="#f5f2e6" font-size="14">(choice)</text>
+<text x="10" y="159" fill="#f5f2e6" font-size="14" text-anchor="start">Estimated points against equipped gear</text>
+<text x="10" y="175" fill="#f5f2e6" font-size="14">for Frost.</text>
+<text x="42.5" y="204.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">Lock</text>
+<text x="113.5" y="204.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">Later</text>
+<text x="188" y="204.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">Restore</text>
+<text x="262" y="204.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">Log</text>
+<text x="78.5" y="233.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">Combat mini · On</text>
+<text x="223.5" y="233.33" fill="#b0bfcc" font-size="11.6" text-anchor="middle">Desktop link off</text>
+<text x="10" y="262.33" fill="#b0bfcc" font-size="11.6" text-anchor="start">Scale  ·  100%</text>
+<text x="210.5" y="262.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">-</text>
+<text x="268" y="262.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">+</text>
+<text x="10" y="291.33" fill="#b0bfcc" font-size="11.6" text-anchor="start">Background  ·  95%</text>
+<text x="210.5" y="291.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">-</text>
+<text x="268" y="291.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">+</text>
+</g>
+<g transform="translate(363 55)"><path fill="#f4cb82" d="M0 -4 4 -8 8 -4 4 0Z"/><text x="15" font-size="10" letter-spacing="1.6" font-weight="bold" fill="#b9e3da">REWARD ESTIMATE</text></g>
+<text x="362" y="93" fill="#ffd289" font-family="Georgia,serif" font-size="28">+6.5 points</text>
+<text x="363" y="119" fill="#c6d9d7" font-size="12">The gloves score higher than the equipped</text>
+<text x="363" y="135" fill="#c6d9d7" font-size="12">pair for this Frost build. These points are</text>
+<text x="363" y="151" fill="#c6d9d7" font-size="12">an estimate based on stat weights.</text>
+<path stroke="#496568" d="M363 183H608"/>
+<g transform="translate(363 217)"><path fill="#f4cb82" d="M0 -4 4 -8 8 -4 4 0Z"/><text x="15" font-size="10" letter-spacing="1.6" font-weight="bold" fill="#b9e3da">DISPLAY CONTROLS</text></g>
+<text x="363" y="245" fill="#c6d9d7" font-size="12">Adjust the size and background opacity.</text>
+<text x="363" y="261" fill="#c6d9d7" font-size="12">Keep Combat mini on for a single line</text>
+<text x="363" y="277" fill="#c6d9d7" font-size="12">during fights, or turn it off to keep the</text>
+<text x="363" y="293" fill="#c6d9d7" font-size="12">full card visible.</text>
+</svg>
