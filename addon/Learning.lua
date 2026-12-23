@@ -33,11 +33,15 @@ local function observe(db,kind,key,value)
     r.sum=r.sum+value
     r.at=time()
 end
+function L.observeReturn(db,npc,age)
+    observe(db,"returns",npc,age)
+end
 function L.stopFight()
     encounter=nil
 end
 function L.resetSamples(db)
     db.samples=nil
+    L.clearHunt()
     L.stopFight()
 end
 function L.watchObjectives(s)
@@ -54,11 +58,13 @@ function L.watchObjectives(s)
             end
         end
     end
+    if not pcall(L.scanHunt,s,L.db,wanted) then L.clearHunt() end
 end
 local function endFight(db,guid)
     local f=encounter
     encounter=nil
     if not f or f.guid~=guid or (IsInGroup and IsInGroup()) then return end
+    L.huntDeath(db,f.npc)
     local elapsed=GetTime()-f.start
     if elapsed>=1 and elapsed<=120 then observe(db,"kills",f.npc,elapsed) end
 end
@@ -92,6 +98,7 @@ local function loot(db)
     for guid,row in pairs(sources) do
         if not seen[guid] then
             seen[guid]=now
+            L.huntLoot(db,row.npc)
             for item in pairs(wanted[row.npc]) do
                 observe(db,"drops",row.npc.."/"..item,row[item] and 1 or 0)
             end
@@ -101,6 +108,7 @@ end
 function L.learnEvent(db,event,unit)
     if db.hidden or db.learning==false or event=="PLAYER_ENTERING_WORLD" then
         encounter=nil
+        L.clearHunt()
         if event=="PLAYER_ENTERING_WORLD" then wanted,seen={},{} end
         return
     end
@@ -133,10 +141,12 @@ local function records(db,p)
 end
 function L.observedText(db,p)
     local t,r=records(db,p)
-    if not t and not r then return end
+    local back=db.learning~=false and p and p.npc and db.samples and db.samples.returns and db.samples.returns[p.npc]
+    if not t and not r and not back then return end
     local details={}
     if t then details[1]=("%.1fs/kill (%d)"):format(t.sum/t.n,t.n) end
     if r then details[#details+1]=("%.1f%% drop (%d checks)"):format(100*r.sum/r.n,r.n) end
+    if back then details[#details+1]=("~%.0fs to return (%d)"):format(back.sum/back.n,back.n) end
     return "Observed · "..table.concat(details," · ")
 end
 function L.personal(db,p,base)
@@ -157,9 +167,11 @@ function L.personal(db,p,base)
 end
 function L.sampleText(db)
     local t=db.samples or {}
-    local kills,drops=0,0
+    local kills,drops,returns=0,0,0
     for _,r in pairs(t.kills or {}) do kills=kills+r.n end
     for _,r in pairs(t.drops or {}) do drops=drops+r.n end
+    for _,r in pairs(t.returns or {}) do returns=returns+r.n end
+    if returns>0 then return ("%d kills · %d loot · %d returns"):format(kills,drops,returns) end
     return ("%d kill samples  ·  %d loot checks"):format(kills,drops)
 end
 L.registerLearning=function()

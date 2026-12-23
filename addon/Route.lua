@@ -11,6 +11,7 @@ local function yards(s,a,b)
         return sqrt(dx*dx+dy*dy)
     end
 end
+L.yards=yards
 local function direction(s,p,d)
     if not d then return end
     if d<12 then return "Here" end
@@ -45,7 +46,8 @@ local function choices(s,v,db)
             else
                 local effort,kills,chance,times,drops=work(v,p,db)
                 local walk=sec or d/(s.speed or 7)
-                out[#out+1]={pin=p,range=d,seconds=walk,work=effort,kills=kills,chance=chance,times=times,drops=drops,priority=walk+effort}
+                local wait=L.huntWait(db,p,walk)
+                out[#out+1]={wait=wait,pin=p,range=d,seconds=walk,work=effort,kills=kills,chance=chance,times=times,drops=drops,priority=walk+effort+wait}
             end
         end
     end
@@ -285,7 +287,7 @@ function L.route(s,steps,db,now,current,previousPin)
     end
     local cache={}
     local function leg(a,b)
-        if a==source then return b.seconds+(b.switch or 0) end
+        if a==source then return b.seconds+b.wait+(b.switch or 0) end
         local k=a.serial*(count+1)+b.serial
         if not cache[k] then
             local d=yards(s,a.pin,b.pin)
@@ -321,6 +323,8 @@ function L.route(s,steps,db,now,current,previousPin)
             measured=measured+1
             if trip.mode=="Flight" then flights=flights+1 end
         end
+        v.wait=L.huntWait(db,v.pin,elapsed+travel)
+        if v.wait>0 then elapsed=elapsed+v.wait end
         v.leg=yards(s,prev.pin,p.pin)
         total=total+(v.leg or 0)
         elapsed=elapsed+travel+v.work

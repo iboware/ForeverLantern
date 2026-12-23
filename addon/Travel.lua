@@ -169,9 +169,14 @@ function L.queueTravel(s,jobs,order)
             if i~=j then L.requestTrip(s,v.point.pin,jobs[order[j]].point.pin,40+i+j) end
         end
     end
+    L.flushTravel(s)
+end
+function L.flushTravel(s)
+    if not s.travel then return end
     for k,r in pairs(s.travel.requests) do
         pending[k]=true queue[#queue+1]=r
     end
+    s.travel.requests,s.travel.count={},0
     table.sort(queue,function(a,b)
         if a.priority==b.priority then return a.key<b.key end
         return a.priority<b.priority
@@ -228,6 +233,7 @@ function L.tripText(v)
     if v.trip then
         bits[1]=v.trip.mode=="Walk" and (v.trip.terrain and "Terrain" or "Walk estimate") or v.trip.mode
     end
+    if v.wait and v.wait>0 then bits[#bits+1]=("Recently cleared · ~%ds wait"):format(math.ceil(v.wait)) end
     local chance=v.chance or (v.pin and v.pin.chance)
     if v.kills and chance then
         bits[#bits+1]=("%.1f%% drop · ~%.1f kills"):format(chance,v.kills)

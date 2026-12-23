@@ -1,6 +1,6 @@
 local L={}
 local function load(name) assert(loadfile("addon/"..name..".lua"))("ForeverLantern",L) end
-load("Spec") load("Travel") load("Rewards") load("Learning") load("Route") load("Guide")
+load("Spec") load("Travel") load("Rewards") load("Hunting") load("Learning") load("Route") load("Guide")
 local function marker(x,k,i)
     return {map=2,x=x,y=.5,kind=k or "turn",index=i,name="Target",zone="A"}
 end

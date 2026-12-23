@@ -38,6 +38,7 @@ function L.plan(s, db, current, now, previousPin)
             if eligible and p.kind==kind and (kind~="do" or p.index==i or (p.index==nil and i==1)) then
                 local d = p.map==s.map and s.x and distance(s,p,s.w,s.h) or 90000
                 local cost=d
+                if not routing and kind=="do" then cost=cost+7*L.huntWait(db,p,d/7) end
                 if not routing and db.steady~=false and current==k and previousPin and previousPin.map==p.map
                     and distance(previousPin,p,s.w,s.h)<3 then cost=d-42 end
                 if not bestCost or cost<bestCost then best,range,bestCost=p,d,cost end
@@ -48,6 +49,8 @@ function L.plan(s, db, current, now, previousPin)
         local here = best and best.map==s.map
         local d = here and s.x and range or nil
         local score = d or (here and 500 or best and 5400 or 3600)
+        local wait=best and d and kind=="do" and L.huntWait(db,best,d/7) or 0
+        score=score+7*wait
         if kind=="turn" then score=score-160
         else
             if kind=="accept" then score=score+(mode=="Explore" and -60 or 140) end
@@ -69,7 +72,7 @@ function L.plan(s, db, current, now, previousPin)
             obj and (obj.numFulfilled or 0)>0 and "Already underway" or "In your quest log"
         if q.hard and kind~="turn" then reason="Group or dungeon quest" end
         local step={key=k,id=q.id,quest=q,index=i,objective=obj,title=q.title,kind=kind,label=label,detail=detail,
-            pin=best, score=score, dist=d, why=reason, level=q.level}
+            pin=best, wait=wait, score=score, dist=d, why=reason, level=q.level}
         if d then step.heading=d<12 and "Here" or angle(s,best,s.w,s.h) end
         steps[#steps+1]=step
     end

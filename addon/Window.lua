@@ -87,7 +87,7 @@ local bg=frame:CreateTexture(nil,"BACKGROUND",nil,-8)
 bg:SetAllPoints()
 local rim=rect(frame,0,0,250,2,.81,.56,.22)
 local state,steps,chosen,first,sessionTurns,marked
-local refresh,edit,renderRoute,renderDetails,renderAssist,renderSettings
+local refresh,edit,renderRoute,renderDetails,renderAssist,renderSettings,renderNext
 local linked,fighting=false,false
 local view="card"
 local pages={}
@@ -127,6 +127,7 @@ local function open(id)
     view=id
     layout()
     if id=="route" then renderRoute(true)
+    elseif id=="next" then renderNext(true)
     elseif id=="details" then renderDetails()
     elseif id=="assist" then renderAssist()
     elseif id=="settings" then renderSettings() end
@@ -147,6 +148,7 @@ end
 local function hide()
     L.db.hidden=true frame:Hide()
     L.stopFight()
+    L.clearHunt()
     L.forgetTravel()
     clearWaypoint()
     if L.active and L.active() then L.cancel("Stopped waiting.") end
@@ -202,7 +204,7 @@ local function mark(v,automatic)
     local p=v.pin
     local ok=L.navigate(v)
     marked=ok and {automatic=automatic,key=v.key,id=v.id,kind=v.kind,index=v.index,map=p.map,x=p.x,y=p.y,
-        title=v.title,location=L.location({pin=p})} or nil
+        title=v.title,location=L.location({pin=p}),pickup=v.pickup} or nil
     return ok
 end
 local function samePlace(m,v)
@@ -214,6 +216,7 @@ local function stepEnded(m,s,db)
     if m.ended then return true end
     if m.kind=="trainer" then return false end
     if db.later[m.key] then return true end
+    if m.pickup and s.full then return true end
     local q=s.quests[m.id]
     -- Missing pins and incomplete log scans are not completion events.
     if not q then return false end
@@ -357,7 +360,14 @@ local function renderCard()
     routeMode.label:SetText(L.db.mode)
     waypoint.label:SetText(marked and not marked.automatic and "Unpin" or "Pin")
     navigation.label:SetText(L.db.autoPin and "Pause" or "Resume")
-    if first then
+    if marked and marked.pickup then
+        title:SetText(marked.title)
+        task:SetText("Talk to "..marked.pickup)
+        countText:SetText("Pinned pickup")
+        loc:SetText(marked.location)
+        miniName:SetText(marked.title)
+        miniCount:SetText("Accept")
+    elseif first then
         local text,amount,short=describe(first)
         title:SetText(first.title)
         task:SetText(text)
@@ -543,7 +553,9 @@ do
     panelHeader(routes,"ROUTE")
     local header=line(routes,10,40,234,19,muted)
     local eta=right(routes,245,40,49,19,teal)
-    local hint=line(routes,10,280,284,22,muted)
+    local hint=line(routes,10,280,199,22,muted)
+    local nextZones=button(routes,214,280,80,"Next zones",function() open("next") end)
+    tooltip(nextZones,"Smart progression","Compare your route with solo pickups and likely follow-ups by estimated quest XP per hour.")
     local list=panelList(routes,62,211)
     rect(routes,10,276,284,1,.19,.28,.31)
     renderRoute=function(reset)
@@ -558,11 +570,11 @@ do
             local xp=totals.turns>totals.missing and ((totals.estimate and "~" or "")..totals.xp..(totals.missing>0 and "+" or "").." XP") or "XP ?"
             header:SetText(("%s · %s · %s"):format(quantity(totals.mapped,"stop"),quantity(totals.turns,"hand-in"),xp))
             eta:SetText(duration(totals.mapped>0 and totals.seconds or nil))
-            hint:SetText(("%d/%d routed · %s · %d unplaced"):format(
-                totals.measured,totals.mapped,quantity(totals.flights,"flight"),totals.unknown))
+            hint:SetText(("%d/%d routed · %s"):format(totals.measured,totals.mapped,
+                totals.unknown>0 and (totals.unknown.." unplaced") or quantity(totals.flights,"flight")))
         elseif steps.pickups then
             header:SetText("Nearby quest · Empty quest log")
-            hint:SetText(L.db.mode.." resumes when you accept a quest.")
+            hint:SetText(L.db.mode.." resumes on accept.")
         else
             header:SetText("Nearby steps")
             hint:SetText("Choose Fastest for travel times.")
@@ -587,6 +599,63 @@ do
             list.row({number=tostring(i),title=text,color=color,accent=i==1 and teal or v.kind=="turn" and gold or {.19,.28,.31},
                 sub=place..(travel and (" · "..travel) or ""),value=v.eta and duration(v.eta),
                 action=focusStep,step=v,tipTitle=v.title,help=stepHelp(v).."\n"..action})
+        end
+        list.finish(reset)
+    end
+end
+
+do
+    local panel=page("next",304,310)
+    panelHeader(panel,"NEXT")
+    button(panel,145,7,74,"Route",function() open("route") end)
+    local list=panelList(panel,39,235)
+    rect(panel,10,276,284,1,.19,.28,.31)
+    line(panel,10,280,284,22,muted):SetText("Quest XP estimates · Click a zone to pin")
+    local function rate(n) return ("~%d XP/h"):format(math.floor(n+.5)) end
+    local function pinZone(v)
+        if fighting or InCombatLockdown() then return end
+        if marked and not marked.automatic then
+            print("Lantern · Unpin your current location first.")
+            return
+        end
+        if not marked and L.navigationBusy() then print("Lantern · Finish or clear the current journey first.") return end
+        if mark({kind="accept",id=v.id,key=v.id.."/accept/0",title=v.info.name,pin=v.pin,pickup=v.pin.name or "quest giver"}) then
+            compact() refresh()
+        else print("Lantern · Enable Shortest Path Forever or TomTom.") end
+    end
+    renderNext=function(reset)
+        if not state or fighting or InCombatLockdown() then return end
+        local ok,plan=pcall(L.progression,state,steps)
+        if not ok then plan={zones={},reason="Questie data unavailable. Try again shortly."} end
+        local best=plan.zones[1]
+        if plan.current then
+            local keep=not best or plan.current>=best.rate
+            list.row({title=keep and "Continue your route" or "Current route",value=rate(plan.current),
+                accent=keep and green or muted,sub="Mapped hand-ins · "..duration(steps.summary.seconds)})
+        end
+        for _,q in ipairs(plan.unlocks or {}) do
+            list.row({title=q.title,sub="Possible follow-up after step "..q.step,accent=gold,value=q.xp and ("~"..q.xp.." XP")})
+        end
+        if plan.reason then list.row({title="No comparison yet",sub=plan.reason,accent=gold}) end
+        for i,z in ipairs(plan.zones) do
+            local recommended=i==1 and (not plan.current or z.rate>plan.current)
+            local label=recommended and "BEST PICKUP" or i==1 and "TOP PICKUP" or "ALTERNATIVE"
+            local delta=plan.current and ("%+.0f%% vs route"):format(100*(z.rate/plan.current-1)) or ""
+            list.section(label,delta)
+            local v=z.first
+            local details={L.location({pin=v.pin}),"Approximate workload and travel. Excludes kill XP."}
+            for _,p in ipairs(z.picks) do
+                details[#details+1]=p.info.name.." · "..p.xp.." XP"
+                if p.child then details[#details+1]="  > "..p.child.name..(p.bonus and (" · ~"..p.bonus.." XP") or " · Possible follow-up") end
+            end
+            local advice=""
+            if z.after then
+                advice="\nFinish through step "..z.after.." first · "..rate(z.combined)
+                details[#details+1]="Via "..z.via.title.." · Click to pin the pickup now."
+            end
+            list.row({title=z.name,value=rate(z.rate),accent=recommended and green or muted,
+                sub=quantity(#z.picks,"pickup").." · "..quantity(#z.chains,"follow-up").." · "..duration(z.travel).." travel\n"..v.info.name..advice,
+                help=table.concat(details,"\n").."\nPin the first quest giver.",action=pinZone,step=v})
         end
         list.finish(reset)
     end
@@ -700,7 +769,7 @@ do
     rect(assist,10,276,284,1,.19,.28,.31)
     local samples=line(assist,10,280,284,22,muted)
     local last
-    local function lesson(v,locked)
+    local function lesson(v,locked,wallet)
         local listed=v.source=="Listed"
         local rank=v.rank>0 and ("Rank "..v.rank.." · ") or ""
         local source=v.source
@@ -708,11 +777,37 @@ do
             "Unavailable at your last visit. Check level and prerequisites." or
             "A suggestion from your spellbook or class progression. Verify it at your trainer."
         local price=L.lessonPrice(v.cost)
+        if listed and wallet and v.cost and v.cost>wallet then
+            source="Need "..L.lessonPrice(v.cost-wallet).." more"
+        end
         list.row({title=v.name,icon=L.lessonIcon(v),locked=locked,
             sub=rank..(source=="Listed" and "Last listed" or source),value=price,valueColor=locked and muted or gold,
             color=locked and muted or white,accent=locked and muted or listed and green or gold,
             tipTitle=v.name,help=rank.."Level "..v.level.." · "..price.."\n"..help..
                 "\nShow unlearned ranks at the trainer to refresh listings and prices."})
+    end
+    local function budget(plan)
+        if not plan.money then return end
+        local funds=plan.money==0 and "0c" or L.lessonPrice(plan.money)
+        list.section("TRAINING BUDGET",funds)
+        if not plan.afford then
+            list.row({title="No confirmed prices",sub="Visit a trainer to update costs.",accent=muted})
+            return
+        end
+        local available=("%d/%d affordable"):format(plan.afford,#plan.prices)
+        local title=plan.afford==0 and "Save for training" or "Check trainer location"
+        local sub=plan.short>0 and ("Need "..L.lessonPrice(plan.short).." for all") or "All listed prices covered"
+        if plan.after then
+            title=plan.after==0 and "Train now" or ("Train after step "..plan.after)
+            if plan.extra>120 then title="Wait for a closer visit" end
+            local travel=plan.extra<60 and (math.ceil(plan.extra).."s") or duration(plan.extra)
+            sub=sub.." · "..travel.." extra travel"
+            if plan.after>0 then sub=sub.."\n"..plan.step.title end
+            if plan.count>plan.afford then sub=sub.." · "..plan.count.." after rewards" end
+            if plan.gear then sub=sub.."\nUpgrade · "..plan.gear.name end
+        end
+        list.row({title=title,value=available,sub=sub,accent=plan.afford>0 and green or gold,
+            help="Cheapest listed ranks first. Prices, requirements and trainers may differ. Travel includes the detour back to your next stop when known."})
     end
     renderAssist=function()
         if not state then return end
@@ -722,15 +817,17 @@ do
         level:SetText("Level "..state.level)
         visit.label:SetText(marked and marked.kind=="trainer" and "Clear trainer" or "Pin trainer")
         local due,future=L.lessons(L.db,state.level)
+        local plan=L.economy(state,steps,nearest,due)
+        budget(plan)
         local ready=0
         for _,v in ipairs(due) do if v.source=="Listed" then ready=ready+1 end end
         if ready>0 then
             list.section("AVAILABLE NOW",tostring(ready))
-            for i=#due,1,-1 do if due[i].source=="Listed" then lesson(due[i],false) end end
+            for i=#due,1,-1 do if due[i].source=="Listed" then lesson(due[i],false,plan.money) end end
         end
         if #due>ready then
             list.section("CHECK WITH TRAINER",tostring(#due-ready))
-            for i=#due,1,-1 do if due[i].source~="Listed" then lesson(due[i],false) end end
+            for i=#due,1,-1 do if due[i].source~="Listed" then lesson(due[i],false,plan.money) end end
         end
         if #due==0 then
             list.section("CURRENT LEVEL")
@@ -775,7 +872,7 @@ do
     local function switch(x,y,key,title,help)
         local b=button(settings,x,y,139,"",function()
             L.db[key]=L.db[key]==false
-            if key=="learning" then L.stopFight() end
+            if key=="learning" then L.stopFight() L.clearHunt() end
             layout() refresh()
         end)
         tooltip(b,title,help)
@@ -787,14 +884,14 @@ do
     line(settings,10,155,284,18,gold):SetText("GUIDANCE")
     local reminder=switch(10,178,"reminders","Level alerts","Show a class training reminder when you level up.")
     local stable=switch(155,178,"steady","Steady route","Favor the current step through small route changes. Explicit locks always win.")
-    local learning=switch(10,207,"learning","Learning","Learn from solo fights and readable loot. Pausing also stops using existing samples.")
+    local learning=switch(10,207,"learning","Learning","Learn from solo fights, loot and nearby creature returns. Pausing also stops using existing samples.")
     local confirmUntil=0
     local forget=button(settings,155,207,139,"Forget samples",function()
         if confirmUntil>GetTime() then L.resetSamples(L.db) confirmUntil=0
         else confirmUntil=GetTime()+5 end
         refresh()
     end)
-    tooltip(forget,"Forget samples","Click twice within five seconds to erase this character's fight times and loot checks.")
+    tooltip(forget,"Forget samples","Click twice within five seconds to erase this character's fight times, loot checks and return estimates.")
     local samples=line(settings,10,236,284,20,muted)
     rect(settings,10,267,284,1,.19,.28,.31)
     button(settings,10,277,139,"Route",function() open("route") end)
@@ -887,6 +984,7 @@ local function update()
     if chosen then db.previous=chosen end
     renderCard()
     if view=="route" then renderRoute(false)
+    elseif view=="next" then renderNext(false)
     elseif view=="details" then renderDetails()
     elseif view=="assist" then renderAssist()
     elseif view=="settings" then renderSettings() end
@@ -966,7 +1064,7 @@ frame:SetScript("OnEvent",function(_,event,...)
 end)
 for _,e in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","QUEST_LOG_UPDATE","QUEST_TURNED_IN",
     "QUEST_ACCEPTED","QUEST_REMOVED","PLAYER_XP_UPDATE","PLAYER_EQUIPMENT_CHANGED","PLAYER_LEVEL_UP","ZONE_CHANGED_NEW_AREA","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED"}) do frame:RegisterEvent(e) end
-for _,event in ipairs({"TAXIMAP_OPENED","TAXIMAP_CLOSED","PLAYER_MOUNT_DISPLAY_CHANGED","TRAIT_CONFIG_UPDATED","PLAYER_TALENT_UPDATE"}) do
+for _,event in ipairs({"PLAYER_MONEY","TAXIMAP_OPENED","TAXIMAP_CLOSED","PLAYER_MOUNT_DISPLAY_CHANGED","TRAIT_CONFIG_UPDATED","PLAYER_TALENT_UPDATE"}) do
     pcall(frame.RegisterEvent,frame,event)
 end
 SLASH_FOREVERLANTERN1="/lantern"
@@ -1012,6 +1110,7 @@ SlashCmdList.FOREVERLANTERN=function(text)
     elseif text=="link on" then setLink(true)
     elseif text=="link off" then setLink(false)
     elseif modes[text:lower()] then setMode(modes[text:lower()])
+    elseif text=="next" then open("next")
     elseif text=="route" then showRoute()
     elseif text=="compact" then compact()
     elseif text=="details" then open("details")
@@ -1020,6 +1119,7 @@ SlashCmdList.FOREVERLANTERN=function(text)
     elseif text=="chat" and linked then open("chat")
     elseif text=="help" then
         print("Lantern · /lantern fastest, xp, items or balanced plans the current log. /lantern route displays every step.")
+        print("/lantern next compares nearby quest hubs and follow-ups by estimated XP per hour.")
         print("Solo and Explore also suggest new quests. Click a route step to lock it.")
         print("Later defers a step for 10 minutes. Restore brings it back. Use /lantern pause or /lantern resume for auto navigation.")
         print("/lantern spec shows your weights profile. /lantern spec 1, 2, 3 or auto changes it.")

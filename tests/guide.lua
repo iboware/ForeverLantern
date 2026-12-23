@@ -1,9 +1,9 @@
 local L={}
 local function load(name) assert(loadfile("addon/"..name..".lua"))("ForeverLantern",L) end
 load("Spec") load("Travel") load("Rewards")
-load("Learning") load("Route")
+load("Hunting") load("Learning") load("Route")
 load("Guide")
-load("World") load("Trainer")
+load("World") load("Progression") load("Trainer")
 if not os.getenv("LANTERN_GUIDE_ONLY") then load("Link") end
 local function pin(x,kind,i) return {map=2,x=x,y=.50,kind=kind,index=i,zone="Valley"} end
 local s={x=.5,y=.5,map=2,level=10,w=4000,h=2400,quests={
@@ -213,6 +213,35 @@ do
     ready=true
     command("fastest")
     print("PASS · empty log, nearby Questie starter, automatic return to XP and deferred log")
+end
+-- A manually chosen pickup must survive reranking but release on acceptance.
+do
+    local oldPins=pins
+    pins={}
+    local icon={data={Id=21,Type="available",Name="Wayfinder",QuestData={Id=21,name="Meet the scout",level=10}}}
+    pins[icon]={uiMapID=8,mapX=.38,mapY=.42,x=700,y=500,instanceID=1}
+    modules.HBD.GetPlayerWorldPosition=function() return 0,500,1 end
+    modules.QuestieDB={}
+    modules.QuestXP={GetQuestLogRewardXP=function(_,id) return id==21 and 600 or 0 end}
+    C_Map.GetMapInfo=function() return {name="New zone"} end
+    local pinMap
+    TomTom={AddWaypoint=function(_,map) pinMap=map return {} end,RemoveWaypoint=function() pinMap=nil end}
+    command("route")
+    click("Next zones")
+    assert(#findLabel("BEST PICKUP")==1 and #findLabel("Meet the scout")==1)
+    click("New zone")
+    assert(pinMap==8 and #findLabel("Talk to Wayfinder")==1)
+    periodic()
+    assert(pinMap==8 and #findLabel("Unpin")==1)
+    display.scripts.OnEvent(display,"QUEST_ACCEPTED",21)
+    assert(not pinMap and #findLabel("Pinned pickup")==0)
+    modules.HBD.GetPlayerWorldPosition=nil
+    modules.QuestieDB=nil modules.QuestXP=nil C_Map.GetMapInfo=nil
+    command("next")
+    assert(#findLabel("No comparison yet")==1)
+    click("Route")
+    TomTom=nil pins=oldPins
+    print("PASS · next zone panel, manual pickup pin, acceptance and unavailable data")
 end
 local quest={id=11,title="The Cult of the Damned",xp=900,level=12,
     objectives={{text="2/8 Dark Enforcer slain",type="monster",numRequired=8,numFulfilled=2},
@@ -540,6 +569,14 @@ do
     assert(future.parent.icon.desat and future.parent.icon.texture==8142)
     assert(findLabel("1|Tsilver|t")[1].parent==future.parent)
     assert(spell.anchor[4]+spell.w<283-price.w-7)
+    GetMoney=val(3)
+    display.scripts.OnEvent(display,"PLAYER_MONEY")
+    assert(#findLabel("TRAINING BUDGET")==1 and #findLabel("Save for training")==1)
+    assert(#findLabel("0/1 affordable")==1)
+    GetMoney=val(10)
+    display.scripts.OnEvent(display,"PLAYER_MONEY")
+    assert(#findLabel("1/1 affordable")==1)
+    GetMoney=nil
     L.db.lessons.rock.name=string.rep("Long spell name ",13)
     L.db.lessons.rock.available=false
     periodic()

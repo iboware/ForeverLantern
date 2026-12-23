@@ -193,6 +193,82 @@ function L.lessonPrice(copper)
     if copper%100>0 then parts[#parts+1]=(copper%100).."c" end
     return table.concat(parts," ")
 end
+-- Spending is advisory. Only priced, last-listed services can consume the
+-- budget. Consider detours now and after each of the next five mapped stops.
+local function journey(s,a,b)
+    local seconds,route=L.travelCost(s,a,b)
+    if route and route.blocked then return end
+    if seconds then return seconds end
+    local h=s.hbd
+    local yards=L.yards(s,a,b) or (h and safe(h.GetZoneDistance,h,a.map,a.x,a.y,b.map,b.x,b.y))
+    return yards and yards/(s.speed or 7)
+end
+local function upgrade(q)
+    local best
+    for _,item in ipairs(q.items or {}) do
+        if item.usable and (item.points or item.delta or 0)>0 and (not best or item.value>best.value) then best=item end
+    end
+    return best
+end
+function L.economy(s,steps,near,due)
+    local budget=safe(GetMoney)
+    local plan={money=budget,prices={},total=0}
+    for _,v in ipairs(due) do
+        if v.source=="Listed" and type(v.cost)=="number" and v.cost>=0 then
+            plan.prices[#plan.prices+1]=v.cost
+            plan.total=plan.total+v.cost
+        end
+    end
+    table.sort(plan.prices)
+    if not budget or #plan.prices==0 then return plan end
+    local function count(wallet)
+        for i,price in ipairs(plan.prices) do
+            if price>wallet then return i-1 end
+            wallet=wallet-price
+        end
+        return #plan.prices
+    end
+    plan.afford=count(budget)
+    plan.short=math.max(0,plan.total-budget)
+    if not near or not near.pin then return plan end
+    if not s.travel then L.prepareTravel(s) end
+    local from,earned,gear=s,0,nil
+    for i=0,math.min(5,#steps) do
+        local v,nextStep=steps[i],steps[i+1]
+        if v then
+            if not v.pin or v.unreachable or v.kind=="accept" then break end
+            from=v.pin
+            if v.kind=="turn" and not v.quest.failed then
+                earned=earned+(v.quest.money or 0)
+                gear=gear or upgrade(v.quest)
+            end
+        end
+        local to=nextStep and not nextStep.unreachable and nextStep.pin
+        local extra=journey(s,from,near.pin)
+        if extra and to then
+            local back,direct=journey(s,near.pin,to),journey(s,from,to)
+            if back and direct then extra=math.max(0,extra+back-direct) else extra=nil end
+        end
+        local n=count(budget+earned)
+        if n>0 and extra then
+            -- Favor a short detour, earlier training, extra affordable ranks
+            -- and collecting a known class upgrade on the way.
+            local score=extra+12*i-30*(n-plan.afford)-(gear and 45 or 0)
+            if not plan.score or score<plan.score then
+                plan.score,plan.after,plan.extra,plan.count=score,i,extra,n
+                plan.gear,plan.earned,plan.step=gear,earned,v
+                plan.from,plan.to=from,to
+            end
+        end
+    end
+    if plan.from then
+        L.requestTrip(s,plan.from,near.pin,13)
+        if plan.to then L.requestTrip(s,near.pin,plan.to,14) end
+        L.flushTravel(s)
+    end
+    return plan
+end
+
 L.registerTrainer=function(onVisit)
     local listener=CreateFrame("Frame")
     local pending,open,level
@@ -208,7 +284,19 @@ L.registerTrainer=function(onVisit)
                     local v=due[i]
                     short[#short+1]=v.name..(v.rank>0 and " R"..v.rank or "")..(v.source=="Estimate" and " (est.)" or "")
                 end
-                local near=L.nearestTrainer(L.scan())
+                local snapshot=L.scan()
+                local near=L.nearestTrainer(snapshot)
+                local wallet=safe(GetMoney)
+                if wallet then
+                    local lowest
+                    for _,v in ipairs(due) do
+                        if v.source=="Listed" and v.cost and v.cost>=0 then lowest=math.min(lowest or v.cost,v.cost) end
+                    end
+                    if lowest and wallet<lowest then
+                        short={"training budget · need "..L.lessonPrice(lowest-wallet).." more"}
+                        near=nil
+                    end
+                end
                 local text=#short>0 and ("Check "..table.concat(short,", ")) or "Check class training"
                 print("Lantern · Lv "..n.." · "..text..(near and (" · "..near.title.." · "..L.location(near)) or "").." · /lantern trainer")
             end
