@@ -35,7 +35,7 @@ local function comparison(slot,cache)
     return level
 end
 local function inspect(info,i,id,optional,cache)
-    local name,_,count,quality,usable,item,level=read(info,i,id)
+    local name,icon,count,quality,usable,item,level=read(info,i,id)
     if not item and not name then return end
     local _,_,_,where=read((C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant,item)
     local equip=slots[where]
@@ -62,7 +62,7 @@ local function inspect(info,i,id,optional,cache)
         elseif diff and diff>0 then value=value+8+math.min(20,diff)*.5
         elseif diff and diff<=0 then value=value*.4 end
     end
-    return {name=name or ("Item #"..item),id=item,quality=quality,usable=usable,
+    return {name=name or ("Item #"..item),id=item,icon=icon,quality=quality,usable=usable,
             count=count,choice=optional,level=level,delta=diff,points=points,value=value}
 end
 function L.rewards(q,xpDB,cache)

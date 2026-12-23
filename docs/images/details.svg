@@ -1,74 +1,102 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="712" viewBox="0 0 640 356" font-family="Arial, sans-serif" role="img" aria-labelledby="title">
-<title id="title">Example reward comparison and display controls in the Details view</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="700" viewBox="0 0 660 350" font-family="Arial, sans-serif" role="img" aria-labelledby="title">
+<title id="title">Details reward comparison and Assist training rows with separate coin prices</title>
 <defs><linearGradient id="forest" x2="1" y2="0.35"><stop stop-color="#1b4144"/><stop offset="1" stop-color="#10242c"/></linearGradient></defs>
-<rect width="640" height="356" fill="url(#forest)"/>
+<rect width="660" height="350" fill="url(#forest)"/>
 <g stroke="#9cd5c7" stroke-width=".6" opacity=".11" fill="none">
-<path d="M-50 306q130 -103 221 -5t172 -6t207 -62t177 -176"/>
-<path d="M-50 299q130 -103 221 -5t172 -6t207 -62t177 -176"/>
-<path d="M-50 292q130 -103 221 -5t172 -6t207 -62t177 -176"/>
-<path d="M-50 285q130 -103 221 -5t172 -6t207 -62t177 -176"/>
-<path d="M-50 278q130 -103 221 -5t172 -6t207 -62t177 -176"/>
-<path d="M-50 271q130 -103 221 -5t172 -6t207 -62t177 -176"/>
-<path d="M-50 264q130 -103 221 -5t172 -6t207 -62t177 -176"/>
-<path d="M-50 257q130 -103 221 -5t172 -6t207 -62t177 -176"/>
-<path d="M-50 250q130 -103 221 -5t172 -6t207 -62t177 -176"/>
-<path d="M-50 243q130 -103 221 -5t172 -6t207 -62t177 -176"/>
-<path d="M-50 236q130 -103 221 -5t172 -6t207 -62t177 -176"/>
-<path d="M-50 229q130 -103 221 -5t172 -6t207 -62t177 -176"/>
-<path d="M-50 222q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 296q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 289q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 282q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 275q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 268q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 261q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 254q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 247q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 240q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 233q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 226q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 219q130 -103 221 -5t172 -6t207 -62t177 -176"/>
+<path d="M-50 212q130 -103 221 -5t172 -6t207 -62t177 -176"/>
 </g>
-<g transform="translate(24 23)" font-family="Georgia, serif" xml:space="preserve">
-<rect width="304" height="310" fill="#091118" stroke="#375258" stroke-width=".6"/>
-<rect x="0" y="0" width="304" height="2" fill="#cf8f38" opacity="1.00"/>
-<rect x="10" y="7" width="52" height="23" fill="#1f3038" opacity="1.00"/>
-<rect x="157" y="7" width="74" height="23" fill="#1f3038"/>
-<rect x="237" y="7" width="57" height="23" fill="#1f3038" opacity="1.00"/>
-<rect x="10" y="56" width="284" height="2" fill="#26383d" opacity="1.00"/>
-<rect x="10" y="56" width="130.64" height="2" fill="#3bc7ab" opacity="1.00"/>
-<rect x="10" y="189" width="65" height="23" fill="#1f3038" opacity="1.00"/>
-<rect x="81" y="189" width="65" height="23" fill="#1f3038" opacity="1.00"/>
-<rect x="152" y="189" width="72" height="23" fill="#1f3038" opacity="1.00"/>
-<rect x="230" y="189" width="64" height="23" fill="#1f3038" opacity="1.00"/>
-<rect x="10" y="218" width="137" height="23" fill="#1f3038" opacity="1.00"/>
-<rect x="185" y="247" width="51" height="23" fill="#1f3038" opacity="1.00"/>
-<rect x="242" y="247" width="52" height="23" fill="#1f3038" opacity="1.00"/>
-<rect x="185" y="276" width="51" height="23" fill="#1f3038" opacity="1.00"/>
-<rect x="242" y="276" width="52" height="23" fill="#1f3038" opacity="1.00"/>
-<text x="36" y="22.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">&lt; Back</text>
-<text x="70" y="23.12" fill="#ffc96e" font-size="14" text-anchor="start">DETAILS</text>
-<text x="194" y="22.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">Yards</text>
-<text x="265.5" y="22.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">Hide</text>
-<text x="10" y="48.33" fill="#b0bfcc" font-size="11.6" text-anchor="start">Lv 22 · 46% XP · 1 done (+1)</text>
-<text x="294" y="48.33" fill="#73e8cc" font-size="11.6" text-anchor="end">Frost</text>
-<text x="10" y="79.00" fill="#f5f2e6" font-size="14" text-anchor="start">A Warden's Errand</text>
-<text x="10" y="95.00" fill="#f5f2e6" font-size="14" text-anchor="start">Talk to Warden Hale</text>
-<text x="10" y="111.00" fill="#f5f2e6" font-size="14" text-anchor="start">Valley  60.0, 50.0  ·  E  400 yd</text>
-<text x="10" y="127.00" fill="#f5f2e6" font-size="14" text-anchor="start">850 XP   /   +6.5 pts · Moonwoven Gloves</text>
-<text x="10" y="143" fill="#f5f2e6" font-size="14">(choice)</text>
-<text x="10" y="159" fill="#f5f2e6" font-size="14" text-anchor="start">Estimated points against equipped gear</text>
-<text x="10" y="175" fill="#f5f2e6" font-size="14">for Frost.</text>
-<text x="42.5" y="204.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">Lock</text>
-<text x="113.5" y="204.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">Later</text>
-<text x="188" y="204.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">Restore</text>
-<text x="262" y="204.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">Log</text>
-<text x="78.5" y="233.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">Combat mini · On</text>
-<text x="223.5" y="233.33" fill="#b0bfcc" font-size="11.6" text-anchor="middle">Desktop link off</text>
-<text x="10" y="262.33" fill="#b0bfcc" font-size="11.6" text-anchor="start">Scale  ·  100%</text>
-<text x="210.5" y="262.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">-</text>
-<text x="268" y="262.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">+</text>
-<text x="10" y="291.33" fill="#b0bfcc" font-size="11.6" text-anchor="start">Background  ·  95%</text>
-<text x="210.5" y="291.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">-</text>
-<text x="268" y="291.33" fill="#73e8cc" font-size="11.6" text-anchor="middle">+</text>
+<g transform="translate(18 20)" font-family="Georgia, serif">
+<rect x="0" y="0" width="304" height="310" fill="#091118"/>
+<rect x="0" y="0" width="304" height="2" fill="#cf8f38"/>
+<rect x="10" y="7" width="52" height="23" fill="#1f3038"/>
+<text x="36" y="22" fill="#73e8cc" font-size="11" text-anchor="middle">&lt; Back</text>
+<text x="70" y="23" fill="#ffc96e" font-size="13" text-anchor="start">DETAILS</text>
+<rect x="225" y="7" width="69" height="23" fill="#1f3038"/>
+<text x="259.5" y="22" fill="#73e8cc" font-size="11" text-anchor="middle">Settings</text>
+<rect x="10" y="35" width="284" height="1" fill="#30474f"/>
+<rect x="145" y="7" width="74" height="23" fill="#1f3038"/>
+<text x="182" y="22" fill="#73e8cc" font-size="11" text-anchor="middle">m / km</text>
+<text x="10" y="53" fill="#b0bfcc" font-size="11" text-anchor="start">Lv 22 · 46% XP · 1 done (+1)</text>
+<text x="286" y="53" fill="#73e8cc" font-size="11" text-anchor="end">Frost</text>
+<rect x="10" y="61" width="284" height="2" fill="#30474f"/>
+<rect x="10" y="61" width="131" height="2" fill="#73e8cc"/>
+<text x="10" y="85" fill="#ffc96e" font-size="12" text-anchor="start">A Warden’s Errand</text>
+<rect x="10" y="93" width="283" height="42" fill="#122129"/>
+<rect x="10" y="93" width="2" height="42" fill="#73e8cc"/>
+<text x="19" y="111" fill="#f5f2e6" font-size="13" text-anchor="start">Talk to Warden Hale</text>
+<text x="286" y="111" fill="#73e8cc" font-size="11" text-anchor="end">E  366 m</text>
+<text x="19" y="127" fill="#b0bfcc" font-size="11" text-anchor="start">Valley · 60.0, 50.0</text>
+<text x="10" y="156" fill="#ffc96e" font-size="11" text-anchor="start">REWARD</text>
+<text x="286" y="156" fill="#ffc96e" font-size="11" text-anchor="end">850 XP</text>
+<rect x="10" y="164" width="283" height="42" fill="#122129"/>
+<rect x="10" y="164" width="2" height="42" fill="#ffc96e"/>
+<rect x="18" y="171" width="28" height="28" fill="#3d5267"/>
+<path d="M22 182l5 2-1-8 3-1 2 6 1-8 3 0 0 8 3-6 3 1-2 8 3-3 1 4-6 7-9-1z" fill="#bcd1f2"/><path d="M27 191l11 1-1 5-11-2z" fill="#79cec8"/>
+<text x="54" y="182" fill="#f5f2e6" font-size="13" text-anchor="start">Moonwoven Gloves</text>
+<text x="286" y="182" fill="#85e88f" font-size="11" text-anchor="end">+6.5 pts</text>
+<text x="54" y="198" fill="#b0bfcc" font-size="11" text-anchor="start">Best choice · Frost</text>
+<rect x="10" y="246" width="284" height="1" fill="#30474f"/>
+<rect x="10" y="253" width="65" height="23" fill="#1f3038"/>
+<text x="42.5" y="268" fill="#73e8cc" font-size="11" text-anchor="middle">Lock</text>
+<rect x="81" y="253" width="65" height="23" fill="#1f3038"/>
+<text x="113.5" y="268" fill="#73e8cc" font-size="11" text-anchor="middle">Later</text>
+<rect x="152" y="253" width="72" height="23" fill="#1f3038"/>
+<text x="188" y="268" fill="#73e8cc" font-size="11" text-anchor="middle">Restore</text>
+<rect x="230" y="253" width="64" height="23" fill="#1f3038"/>
+<text x="262" y="268" fill="#73e8cc" font-size="11" text-anchor="middle">Log</text>
+<rect x="10" y="282" width="214" height="23" fill="#1f3038"/>
+<text x="117" y="297" fill="#73e8cc" font-size="11" text-anchor="middle">Assist</text>
+<rect x="230" y="282" width="64" height="23" fill="#1f3038"/>
+<text x="262" y="297" fill="#73e8cc" font-size="11" text-anchor="middle">Hide</text>
 </g>
-<g transform="translate(363 55)"><path fill="#f4cb82" d="M0 -4 4 -8 8 -4 4 0Z"/><text x="15" font-size="10" letter-spacing="1.6" font-weight="bold" fill="#b9e3da">REWARD ESTIMATE</text></g>
-<text x="362" y="93" fill="#ffd289" font-family="Georgia,serif" font-size="28">+6.5 points</text>
-<text x="363" y="119" fill="#c6d9d7" font-size="12">The gloves score higher than the equipped</text>
-<text x="363" y="135" fill="#c6d9d7" font-size="12">pair for this Frost build. These points are</text>
-<text x="363" y="151" fill="#c6d9d7" font-size="12">an estimate based on stat weights.</text>
-<path stroke="#496568" d="M363 183H608"/>
-<g transform="translate(363 217)"><path fill="#f4cb82" d="M0 -4 4 -8 8 -4 4 0Z"/><text x="15" font-size="10" letter-spacing="1.6" font-weight="bold" fill="#b9e3da">DISPLAY CONTROLS</text></g>
-<text x="363" y="245" fill="#c6d9d7" font-size="12">Adjust the size and background opacity.</text>
-<text x="363" y="261" fill="#c6d9d7" font-size="12">Keep Combat mini on for a single line</text>
-<text x="363" y="277" fill="#c6d9d7" font-size="12">during fights, or turn it off to keep the</text>
-<text x="363" y="293" fill="#c6d9d7" font-size="12">full card visible.</text>
+<g transform="translate(338 20)" font-family="Georgia, serif">
+<rect x="0" y="0" width="304" height="310" fill="#091118"/>
+<rect x="0" y="0" width="304" height="2" fill="#cf8f38"/>
+<rect x="10" y="7" width="52" height="23" fill="#1f3038"/>
+<text x="36" y="22" fill="#73e8cc" font-size="11" text-anchor="middle">&lt; Back</text>
+<text x="70" y="23" fill="#ffc96e" font-size="13" text-anchor="start">ASSIST</text>
+<rect x="225" y="7" width="69" height="23" fill="#1f3038"/>
+<text x="259.5" y="22" fill="#73e8cc" font-size="11" text-anchor="middle">Settings</text>
+<rect x="10" y="35" width="284" height="1" fill="#30474f"/>
+<text x="219" y="23" fill="#b0bfcc" font-size="11" text-anchor="end">Level 2</text>
+<text x="10" y="55" fill="#f5f2e6" font-size="14" text-anchor="start">Shikrik</text>
+<text x="10" y="74" fill="#73e8cc" font-size="11" text-anchor="start">Durotar  42.4, 69.0  ·  130 m</text>
+<rect x="195" y="40" width="99" height="23" fill="#1f3038"/>
+<text x="244.5" y="55" fill="#73e8cc" font-size="11" text-anchor="middle">Pin trainer</text>
+<text x="10" y="100" fill="#ffc96e" font-size="11" text-anchor="start">AVAILABLE NOW</text>
+<text x="286" y="100" fill="#ffc96e" font-size="11" text-anchor="end">1</text>
+<rect x="10" y="108" width="283" height="42" fill="#122129"/>
+<rect x="10" y="108" width="2" height="42" fill="#85e88f"/>
+<rect x="18" y="115" width="28" height="28" fill="#694123"/>
+<path d="M22 138l18-18" stroke="#dc9850" stroke-width="4"/><path d="M27 120l7-3 10 10-6 5z" fill="#ffce88"/>
+<text x="54" y="126" fill="#f5f2e6" font-size="13" text-anchor="start">Rockbiter Weapon</text>
+<text x="54" y="142" fill="#b0bfcc" font-size="11" text-anchor="start">Rank 1 · Last listed</text>
+<text x="271" y="126" fill="#ffc96e" font-size="11" text-anchor="end">10</text>
+<circle cx="280" cy="122" r="5" fill="#ca7846" stroke="#fba462"/>
+<text x="10" y="171" fill="#ffc96e" font-size="11" text-anchor="start">NEXT UNLOCK</text>
+<text x="286" y="171" fill="#ffc96e" font-size="11" text-anchor="end">Level 4</text>
+<path d="M232 166v-2a3 3 0 0 1 6 0v2" stroke="#ffc96e" fill="none"/><rect x="230" y="166" width="10" height="6" rx="1" fill="#ffc96e"/>
+<rect x="10" y="179" width="283" height="42" fill="#122129"/>
+<rect x="10" y="179" width="2" height="42" fill="#b0bfcc"/>
+<rect x="18" y="186" width="28" height="28" fill="#39464e"/>
+<path d="M35 187l-14 16h10l-3 10 14-16h-9z" fill="#bacad0"/>
+<text x="54" y="197" fill="#b0bfcc" font-size="13" text-anchor="start">Earth Shock</text>
+<text x="54" y="213" fill="#b0bfcc" font-size="11" text-anchor="start">Rank 1 · Check requirements</text>
+<text x="271" y="197" fill="#b0bfcc" font-size="11" text-anchor="end">1</text>
+<circle cx="280" cy="193" r="5" fill="#bfc9d0" stroke="#f4f8fa"/>
+<rect x="10" y="276" width="284" height="1" fill="#30474f"/>
+<text x="10" y="295" fill="#b0bfcc" font-size="11" text-anchor="start">Learning · 0 kill samples · 3 loot checks</text>
+</g>
 </svg>
