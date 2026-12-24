@@ -109,6 +109,8 @@ local directory=page("menu",304,310)
 local routes=page("route",304,310)
 local info=page("details",304,310)
 local assist=page("assist",304,310)
+local renderNav
+local navPanel=page("navigation",304,310)
 local settings=page("settings",304,310)
 local chat=page("chat",350,256)
 local combat=page("combat",205,30)
@@ -123,6 +125,7 @@ local function layout()
     menu:Hide()
     local active=fighting and L.db and L.db.combatMini~=false and "combat" or view
     local pageInfo=pages[active]
+    if active~="navigation" or fighting then L.navPreview(false) end
     if edit and active~="chat" then edit:ClearFocus() end
     local expanded=active~="card" and active~="combat"
     dock:SetShown(expanded)
@@ -158,6 +161,7 @@ local function open(id,previous,change)
     elseif id=="next" then renderNext(true)
     elseif id=="details" then renderDetails()
     elseif id=="assist" then renderAssist(true)
+    elseif id=="navigation" then renderNav()
     elseif id=="settings" then renderSettings() end
     if previous and previous.offset and p.move then p.move(previous.offset) end
 end
@@ -171,7 +175,7 @@ local function openTraining()
 end
 local function back(parent,name)
     button(parent,10,7,52,"< Back",goBack)
-    line(parent,70,8,parent==chat and 121 or 72,21,gold,"GameFontNormal"):SetText(name)
+    line(parent,70,8,(parent==chat or parent==navPanel) and 121 or 72,21,gold,"GameFontNormal"):SetText(name)
 end
 for i,spec in ipairs({{"card","Home"},{"route","Route"},{"assist","Training"},{"menu","Menu"}}) do
     local id=spec[1]
@@ -181,7 +185,7 @@ for i,spec in ipairs({{"card","Home"},{"route","Route"},{"assist","Training"},{"
     shortcuts[id]=b
 end
 local arrived
-local arriveAt,leaveAt=12,20 -- yards
+local arriveAt,leaveAt=L.arriveAt,L.leaveAt
 local function clearWaypoint()
     if not marked then return end
     if fighting or InCombatLockdown() then marked.ended=true return end
@@ -246,7 +250,7 @@ local routeMode=modeButton(routes,145)
 local function mark(v,automatic)
     if fighting or InCombatLockdown() then return end
     local p=v.pin
-    local ok=L.navigate(v)
+    local ok=L.navigate(v,state)
     marked=ok and {automatic=automatic,key=v.key,id=v.id,kind=v.kind,index=v.index,map=p.map,x=p.x,y=p.y,
         title=v.title,location=L.location({pin=p}),pickup=v.pickup,caption=v.caption} or nil
     return ok
@@ -274,6 +278,7 @@ end
 -- Keep the quest active on arrival. The wider departure radius prevents
 -- flicker while looting or moving between nearby mobs at the same stop.
 local function syncNavigation(v,s,db)
+    if db.navigator=="off" then clearWaypoint() return end
     if marked and (stepEnded(marked,s,db) or L.navigationLost()) then clearWaypoint() end
     if marked and not marked.automatic then return end
     if not db.autoPin then clearWaypoint() return end
@@ -283,7 +288,7 @@ local function syncNavigation(v,s,db)
     end
     local p=v.pin
     local radius=samePlace(arrived,v) and leaveAt or arriveAt
-    if v.dist and v.dist<=radius and p.map==s.map then
+    if not L.keepsArrival() and v.dist and v.dist<=radius and p.map==s.map then
         arrived={key=v.key,map=p.map,x=p.x,y=p.y}
         clearWaypoint()
         return
@@ -297,6 +302,7 @@ end
 -- position between scans and refresh once the arrival boundary is crossed.
 local function checkArrival()
     if fighting or InCombatLockdown() or not frame:IsShown() or not L.db.autoPin then return end
+    if L.keepsArrival() then return end
     if not first or not first.dist or first.dist>100 or not state.hbd then return end
     local away=samePlace(arrived,first)
     if marked and not marked.automatic then return end
@@ -358,6 +364,18 @@ local function setNavigation(enabled)
     L.db.autoPin=enabled
     refresh()
 end
+local function selectNav(key)
+    if fighting or InCombatLockdown() then print("Lantern · Change guidance after combat.") return end
+    if key~=L.navMode() then
+        clearWaypoint()
+        arrived=nil
+        L.db.navigator=key
+    end
+    refresh()
+end
+local function navError()
+    print("Lantern · "..(L.navNotice() or "No directions available. Check Navigation settings or finish the active journey."))
+end
 local waypoint=button(card,10,80,36,"Pin",function(_,mouse)
     menu:Hide()
     if fighting or InCombatLockdown() then print("Lantern · Change guidance after combat.") return end
@@ -371,7 +389,7 @@ local waypoint=button(card,10,80,36,"Pin",function(_,mouse)
         refresh()
     elseif first and first.pin then
         if samePlace(marked,first) then marked.automatic=false
-        elseif not mark(first) then print("Lantern · Enable Shortest Path Forever or TomTom.") end
+        elseif not mark(first) then navError() end
         refresh()
     else print("Lantern · No verified coordinates for this step.") end
 end)
@@ -381,12 +399,14 @@ tooltip(waypoint,"Manual waypoint",function()
     return current.."Pin holds a spot until you unpin, defer or finish the step. Right-click clears and pauses. Shift-click toggles automatic navigation."
 end)
 local navigation=button(card,49,80,48,"Pause",function()
+    if L.navMode()=="off" then open("navigation") return end
     menu:Hide()
     setNavigation(not L.db.autoPin)
 end)
 tooltip(navigation,"Auto navigation",function()
+    if L.navMode()=="off" then return "Choose a provider to enable directions." end
     local status=L.db.autoPin and "Pause automatic directions." or "Resume automatic directions."
-    return status.." Manual pins take priority. Changes apply outside combat. Requires Shortest Path Forever or TomTom."
+    return status.." Manual pins take priority. Changes apply outside combat. Choose a provider under Menu > Navigation."
 end)
 local function showRoute()
     if view=="route" then compact() else open("route") end
@@ -452,7 +472,7 @@ local function renderCard()
     cardMode.label:SetText(L.db.mode)
     routeMode.label:SetText(L.db.mode)
     waypoint.label:SetText(marked and not marked.automatic and "Unpin" or "Pin")
-    navigation.label:SetText(L.db.autoPin and "Pause" or "Resume")
+    navigation.label:SetText(L.navMode()=="off" and "Nav off" or L.db.autoPin and "Pause" or "Resume")
     if marked and marked.caption then
         title:SetText(marked.title)
         task:SetText(marked.caption)
@@ -759,7 +779,7 @@ local function pinGuide(v)
     if v.kind=="accept" and state.full then print("Lantern · Free a quest slot first.") return end
     if not marked and L.navigationBusy() then print("Lantern · Finish or clear the current journey first.") return end
     if mark(v) then compact() refresh()
-    else print("Lantern · Enable Shortest Path Forever or TomTom.") end
+    else navError() end
 end
 do
     local panel=page("guides",304,310)
@@ -1187,7 +1207,7 @@ do
         if InCombatLockdown() then return end
         if marked and marked.kind=="trainer" then clearWaypoint()
         elseif not nearest then print("Lantern · No verified class trainer nearby. Check Questie and map data.") return
-        elseif not mark(nearest) then print("Lantern · Enable Shortest Path Forever or TomTom.") end
+        elseif not mark(nearest) then navError() end
         refresh()
     end)
     tooltip(visit,"Trainer guidance",function()
@@ -1453,14 +1473,68 @@ do
     rect(settings,10,267,284,1,.19,.28,.31)
     local auto=button(settings,10,277,139,"",function() setNavigation(not L.db.autoPin) end)
     tooltip(auto,"Auto navigation","Pause or resume automatic quest waypoints. Manual pins keep priority.")
-    button(settings,155,277,67,"Gear",function() open("gear") end)
-    button(settings,227,277,67,"Session",function() open("performance") end)
+    button(settings,155,277,139,"Navigation",function() open("navigation") end)
     renderSettings=function()
         auto.label:SetText("Auto navigation · "..(L.db.autoPin and "On" or "Off"))
         showScale() showOpacity() mini() reminder() stable() learning()
         units.label:SetText(L.db.metric and "Units · m / km" or "Units · Yards")
         forget.label:SetText(confirmUntil>GetTime() and "Click to confirm" or "Forget samples")
         samples:SetText(L.sampleText(L.db))
+    end
+end
+
+do
+    back(navPanel,"NAVIGATION")
+    rect(navPanel,10,35,284,1,.19,.28,.31)
+    local choices={}
+    for i,entry in ipairs(L.navChoices) do
+        local key,title=unpack(entry)
+        local b=button(navPanel,10+((i-1)%2)*145,42+math.floor((i-1)/2)*27,139,title,function() selectNav(key) end)
+        b.bar=rect(b,0,21,139,2,.81,.56,.22)
+        b.bar:SetDrawLayer("BORDER")
+        choices[key]=b
+    end
+    local status=label(navPanel,10,122,284,42,"GameFontHighlightSmall",muted)
+    rect(navPanel,10,168,284,1,.19,.28,.31)
+    line(navPanel,10,172,140,21,gold):SetText("NATIVE ARROW")
+    local color=button(navPanel,155,172,139,"",function()
+        L.db.navColor=(L.db.navColor or 1)%#L.navColors+1
+        renderNav()
+    end)
+    local function stepper(y,text,key,lo,hi)
+        local f=line(navPanel,10,y,135,23,white)
+        local function change(n)
+            L.db[key]=math.max(lo,math.min(hi,(L.db[key] or 100)+n))
+            renderNav()
+        end
+        button(navPanel,155,y,67,"-",function() change(-10) end)
+        button(navPanel,227,y,67,"+",function() change(10) end)
+        return function() f:SetText(text.." · "..(L.db[key] or 100).."%") end
+    end
+    local size=stepper(201,"Size","navScale",60,160)
+    local opacity=stepper(229,"Opacity","navOpacity",30,100)
+    button(navPanel,10,257,139,"Reset position",function()
+        L.db.navX,L.db.navY=nil,nil
+        renderNav()
+    end)
+    local auto=button(navPanel,155,257,139,"",function() setNavigation(not L.db.autoPin) end)
+    line(navPanel,10,283,284,19,muted):SetText("Select Native and drag the preview to move it.")
+    renderNav=function()
+        local key=L.navMode()
+        for id,b in pairs(choices) do b.bar:SetShown(id==key) end
+        local provider=L.navProvider()
+        local description={
+            native="Lantern arrow with SPF turns when available. Direct means straight-line guidance.",
+            daylight="Daylight styles the SPF arrow. Enable Show direction arrow in SPF.",
+            spf="Shortest Path Forever handles the journey and arrow.",
+            tomtom="TomTom points at the selected destination.",
+        }
+        local prefix=key=="auto" and "Auto · " or ""
+        status:SetText(L.navNotice() or prefix..(description[provider] or ""))
+        size() opacity()
+        color.label:SetText("Color · "..L.navColors[L.db.navColor or 1][1])
+        auto.label:SetText(L.db.autoPin and "Pause auto" or "Resume auto")
+        L.navPreview(provider=="native" and not fighting and not InCombatLockdown())
     end
 end
 
@@ -1478,8 +1552,9 @@ do
         end
     end
     links(43,"QUESTS",{{"Details","details"},{"Next zones","next"},{"Level 1-60","leveling"},{"Dungeons","dungeons"}})
-    links(130,"CHARACTER",{{"Professions","professions"},{"Gear","gear"},{"Session","performance"},{"Hide Lantern","hide"}})
-    label(directory,10,226,284,70,"GameFontHighlightSmall",muted):SetText(
+    links(130,"CHARACTER",{{"Professions","professions"},{"Gear","gear"},{"Session","performance"},{"Navigation","navigation"}})
+    button(directory,10,275,284,"Hide Lantern",hide)
+    label(directory,10,215,284,58,"GameFontHighlightSmall",muted):SetText(
         "Details has Lock, Later and Restore. Training shows skills and prices from your trainers. Use Home to return to the compact card.")
 end
 back(chat,"ASK AI")
@@ -1560,6 +1635,7 @@ local function update()
     first=steps[1]
     chosen=first and first.key
     syncNavigation(first,state,db)
+    L.navSnapshot(state)
     if marked and (marked.key~=chosen or not samePlace(marked,first)) then L.stopClock()
     else L.trackETA(state,first) end
     if chosen then db.previous=chosen end
@@ -1571,6 +1647,7 @@ local function update()
     elseif view=="next" then renderNext(false)
     elseif view=="details" then renderDetails()
     elseif view=="assist" then renderAssist()
+    elseif view=="navigation" then renderNav()
     elseif view=="settings" then renderSettings() end
 end
 -- In combat only refresh the counter of the last target, without scanning,
@@ -1580,6 +1657,7 @@ local function combatProgress()
     if not first or first.kind~="do" or not first.index or first.quest.expires then return end
     local objectives=C_QuestLog.GetQuestObjectives(first.id)
     local objective=objectives and objectives[first.index]
+    if marked and marked.key==first.key then L.navProgress(objective) end
     local n=progress(objective)
     if n then miniCount:SetText(n) end
 end
@@ -1641,6 +1719,7 @@ frame:SetScript("OnEvent",function(_,event,...)
             if frame:IsShown() and first and first.quest.expires then renderTimer() end
         end)
         L.watchArrow()
+        L.startNavigation()
         sessionTurns=d.turns
         chosen=d.previous
         fighting=InCombatLockdown()
@@ -1743,6 +1822,13 @@ SlashCmdList.FOREVERLANTERN=function(text)
         openTraining()
     elseif text=="settings" or text=="learning" then open("settings")
     elseif text=="menu" then open("menu")
+    elseif text=="nav" or text=="navigation" then open("navigation")
+    elseif text:match("^nav%s") then
+        local key=text:match("^nav%s+(%S+)$")
+        for _,entry in ipairs(L.navChoices) do
+            if key==entry[1] then selectNav(key) return end
+        end
+        print("Lantern · /lantern nav auto, native, daylight, spf, tomtom or off.")
     elseif text=="chat" and linked then open("chat")
     elseif text=="help" then
         print("Lantern · /lantern fastest, xp, items or balanced plans the current log. /lantern route displays every step.")
@@ -1754,6 +1840,7 @@ SlashCmdList.FOREVERLANTERN=function(text)
         print("/lantern spec shows your weights profile. /lantern spec 1, 2, 3 or auto changes it.")
         print("/lantern units metric or /lantern units yards changes the distance display.")
         print("/lantern training for skills and shopping lists. /lantern settings for display, route stability and learning.")
+        print("/lantern nav for direction arrows, positioning and provider settings.")
         print("/lantern show, reset or stats. Use /lantern menu for all panels.")
     elseif text=="test" then ask("LANTERN_PING",true)
     elseif text=="stats" then

@@ -179,39 +179,6 @@ function L.location(v)
     return ("%s  %.1f, %.1f"):format(p.zone or "",p.x*100,p.y*100) ..
         (v.dist and ("  ·  %s%s"):format(v.heading and (v.heading.."  ") or "",L.distanceText(v.dist)) or "")
 end
-local marker,arrow
-function L.watchArrow()
-    if TomTom and TomTom.RegisterCallback then
-        pcall(TomTom.RegisterCallback,L,"ArrowTargetChanged",function(_,uid) arrow=uid end)
-    end
-end
-function L.navigationBusy()
-    if L.providerBusy() or safe(C_Map and C_Map.GetUserWaypoint) then return true end
-    if TomTom and TomTom.IsCrazyArrowEmpty then
-        return safe(TomTom.IsCrazyArrowEmpty,TomTom)==false
-    end
-    return false
-end
-function L.navigationLost()
-    if marker then
-        if arrow and arrow~=marker then return true end
-        return TomTom and safe(TomTom.IsValidWaypoint,TomTom,marker)==false
-    end
-    return L.providerLost()
-end
-function L.navigate(v)
-    if InCombatLockdown and InCombatLockdown() then return end
-    if marker and TomTom then safe(TomTom.RemoveWaypoint,TomTom,marker) end
-    marker=nil
-    if L.providerWaypoint(v) then return true end
-    if not (v and v.pin) then return end
-    local p=v.pin
-    if TomTom and TomTom.AddWaypoint then
-        marker=safe(TomTom.AddWaypoint,TomTom,p.map,p.x,p.y,
-          {title="Lantern · "..v.title,persistent=false,silent=true,from="Forever Lantern",minimap=true,world=true,crazy=true,cleardistance=0})
-        if marker then return true end
-    end
-end
 function L.context(s,steps)
     local parts={("Level %d %s in %s, %s."):format(s.level,s.class,s.zone,L.db.mode)}
     for i=1,math.min(3,#steps) do
