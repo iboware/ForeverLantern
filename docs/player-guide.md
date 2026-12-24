@@ -4,11 +4,29 @@
 
 ## Map data and navigation
 
-On each operating system, install the Forever editions of these add-ons separately and enable them for your character. Their code and data are outside this repository.
+Lantern includes its own arrow. For additional map data, routing or presentation options, install the Forever editions of the following add-ons separately and enable them for your character. Their code and data are outside this repository.
 
 - **[Questie](https://www.curseforge.com/wow/addons/questie)** supplies objective and hand-in markers, nearby pickups, drop rates and fallback XP. The integration targets Questie 12.22.0. Without Questie, Lantern still reads the quest log but may have no locations to plan.
 - **[Shortest Path Forever 1.59.5](https://github.com/cjber/shortest-path-forever/releases/tag/v1.59.5)** adds walking paths around terrain, transport plans and waypoint guidance. Lantern uses the [routing API](https://github.com/cjber/shortest-path-forever/blob/v1.59.5/docs/api.md) in version 2.15 or later in the 2.x series. Check your flight discoveries and transport settings in that add-on.
-- **TomTom** can provide a waypoint arrow when Shortest Path Forever is unavailable.
+- **TomTom** provides a waypoint arrow and map markers.
+- **[Daylight SPF](https://www.curseforge.com/wow/addons/daylight-spf)** styles the Shortest Path Forever arrow and tracker. Enable Daylight UI, Shortest Path Forever and Daylight SPF together. Turn on **Show direction arrow** in Shortest Path Forever.
+
+### Choose an arrow
+
+Open **Menu → Navigation** or type `/lantern nav`. Each character remembers its own selection. You can also switch directly with a command.
+
+| Command | What you see |
+| --- | --- |
+| `/lantern nav auto` | Default. Uses Shortest Path Forever with Daylight styling when loaded, then TomTom if SPF is unavailable, then Lantern Native. |
+| `/lantern nav native` | Lantern's own arrow with distance, estimated time and objective counts when available. It follows SPF turns when supported. **Direct** indicates a straight line and an estimated running time. |
+| `/lantern nav daylight` | Sends the destination to SPF and leaves its arrow and tracker to Daylight SPF. |
+| `/lantern nav spf` | Sends the destination to SPF. Any installed Daylight theme still applies. |
+| `/lantern nav tomtom` | Sends the destination to TomTom. |
+| `/lantern nav off` | Clears Lantern guidance and disables manual and automatic pins. Route planning continues. |
+
+Select **Lantern Native** and drag the preview to position the arrow. Adjust **Color**, **Size** and **Opacity**, then return **Home** for live directions. **Reset position** puts the arrow back at the top center. If another journey is active, finish it first. Lantern hides SPF's arrow only for its own guidance and returns control when it loses the bearing or the journey ends.
+
+The native distance measures straight-line range to the goal. **Next** shows range to the next turn when the final distance is unknown. A routed time estimate comes from SPF. Without a known bearing, such as a destination on another continent without a route, the arrow may disappear. Move and interact with transports yourself.
 
 ## Your guide
 
@@ -16,9 +34,9 @@ On each operating system, install the Forever editions of these add-ons separate
 - Every expanded view has **Home**, **Route**, **Training** and **Menu** along the bottom. **Back** restores the previous page, selection and scroll offset where possible. **Home** or `/lantern compact` clears the in-session history and returns to the card.
 - Click the mode name to choose a plan directly. **Fastest** is the initial setting. Your selection is saved per character. **Solo** and **Explore** also suggest nearby quests.
 - **Route** or `/lantern route` swaps the card for a scrollable itinerary. Adjacent steps for the same quest share a heading. Times are cumulative. Rewards appear at delivery. **Then turn in** is a preview until the quest is complete. Clicking a preview locks its next unfinished objective. Click any other step to lock it. Hover to see travel notes, observed pace and reward details.
-- **Auto navigation** starts on by default and remembers each character’s choice. Lantern guides you to the current step through Shortest Path Forever or TomTom. **Pause** and **Resume** control automatic directions. You can also type `/lantern pause` or `/lantern resume`. Planning continues while paused. Changes to guidance wait until combat ends.
+- **Auto navigation** starts on by default and remembers each character’s choice. Lantern follows the current step using your selected arrow. **Pause** and **Resume** control automatic directions. You can also type `/lantern pause` or `/lantern resume`. Planning continues while paused. Changes to guidance wait until combat ends.
 - **Pin** keeps a specific location through route changes until you choose **Unpin**, finish the step or defer it. Manual pins work while paused. Right-click **Pin** to clear Lantern’s marker and pause. Shift-click toggles automatic navigation. Lantern waits for other active journeys, map pins and TomTom targets to clear before starting a new automatic route.
-- The automatic marker hides within 12 yards (11 m) of the current spot and returns if you move more than 20 yards (18 m) away. Your objective stays on the card. Manual pins remain visible on arrival.
+- Within 12 yards (11 m), Lantern Native changes to a diamond marked **Here**. The arrow returns beyond 20 yards (18 m). Daylight SPF keeps its stop until the step changes. Other automatic markers hide within the same arrival radius and return on departure. The objective stays on the card.
 - **Menu → Details** or `/lantern details` opens the current task, location, travel notes, reward, XP, talent profile and controls. **Later** defers the current step for ten minutes. **Restore** clears deferrals and unlocks the route. **Log** opens the quest or map. **Ask AI** appears here when the experimental link is enabled.
 - Click **Yards** in Details or type `/lantern units metric` for metres and kilometres. Click **m / km** or type `/lantern units yards` to switch back. Lantern remembers each character’s choice. This changes only the display in Lantern. Other navigation add-ons have their own units.
 - Open **Settings** from Menu, Route, Details or Training, or type `/lantern settings`. **Back** returns to the previous panel. Adjust **Scale** and **Background** here. **Combat mini** reduces the guide to a single line during combat and restores the previous view afterwards. These settings are saved per character. `/lantern reset` restores the default layout, removes the lock and clears deferrals.

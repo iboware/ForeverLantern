@@ -105,6 +105,7 @@ function methods:SetDesaturated(v) self.desat=v end
 function methods:SetText(t)self.text=t end
 function methods:SetWordWrap(wrap)self.wrap=wrap end
 function methods:SetJustifyH(side)self.align=side end
+function methods:CreateLine()return obj(self) end
 function methods:CreateFontString()local f=obj(self) fonts[#fonts+1]=f return f end
 function methods:CreateTexture(_,layer)
  local t=obj(self)
@@ -127,7 +128,7 @@ C_Timer={After=function(t,f)f()end,NewTicker=function(t,f) if t==.2 then schedul
 local initial
 TomTom={AddWaypoint=function(_,map,x) initial=x return {} end,
     RemoveWaypoint=function() initial=nil end}
-load("Window")
+load("Navigation") load("Window")
 display.scripts.OnEvent(display,"PLAYER_LOGIN")
 assert(initial==.504,"first login should navigate without a click")
 
@@ -791,9 +792,36 @@ do
     command("compact")
     modules.QuestieDB,modules.ZoneDB,modules.QuestieJourney=oldDb,oldZones,oldJourney
     UnitFactionGroup,C_SkillInfo=oldFaction,oldSkill
+    command("nav off")
+    assert(not initial)
     TomTom=oldTom
     periodic()
     print("PASS · guides tabs, live level, previews, recipe batch, entrance hold and manual quest pickup")
+end
+do
+    command("menu")
+    click("Navigation")
+    size(304,341)
+    click("Lantern Native")
+    assert(L.db.navigator=="native" and #findLabel("Drag to position")==1)
+    click("Color · Gold")
+    click("+",1)
+    click("-",2)
+    assert(L.db.navColor==2 and L.db.navScale==110 and L.db.navOpacity==90)
+    L.db.navX,L.db.navY=120,260
+    click("Reset position")
+    assert(not L.db.navX and not L.db.navY)
+    click("Daylight SPF")
+    assert(#findLabel("Enable Daylight")==1 and #findLabel("Drag to position")==0)
+    click("Off")
+    assert(L.db.navigator=="off" and not initial and not L.nativeActive())
+    command("compact")
+    click("Nav off")
+    assert(#findLabel("Guidance off")==1)
+    command("nav auto")
+    assert(L.navMode()=="auto" and L.navProvider()=="native")
+    command("compact")
+    print("PASS · navigation menu, provider switching, native controls, per-character settings and off mode")
 end
 for _,choice in ipairs({"XP","Items","Balanced","Explore","Solo","Fastest"}) do
     SlashCmdList.FOREVERLANTERN(choice:lower())

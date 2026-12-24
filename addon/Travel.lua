@@ -8,6 +8,7 @@ local function api()
     local a=ShortestPathForever and ShortestPathForever.API
     if a and a.version==2 and (a.minor or 0)>=15 and a.PlanRoute then return a end
 end
+L.travelAPI=api
 local function place(p)
     return {map=p.map,x=p.x,y=p.y,z=p.z}
 end
