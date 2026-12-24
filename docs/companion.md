@@ -28,7 +28,7 @@ The following describes the experimental integration when both controls are enab
 
 1. With the game in front, type `/lantern test`. A small Lantern badge appears in the top-left corner. Its dark border carries the request to the desktop app. Leave the badge visible. The test stops after two missed replies (about six seconds outside combat). The expected reply begins with “Connected.” No model or login is needed for this test.
 2. On the desktop panel choose **Continue with ChatGPT** and grant plan usage if you want AI answers. Review the selected model and your [usage limits](https://chatgpt.com/settings/usage). The first listed model is selected initially. Your eligible plan allowance or available credits apply. No API key, local model or access to existing ChatGPT conversations is needed.
-3. Open **…** then click **Ask AI**, type a question and press Enter. **Explain step** asks about the current goal. Or use `/lantern Where do I hand this in?`. Scroll the answer with your mouse wheel. Each request is independent. Check important advice against your quest log.
+3. Open **Menu → Details** then click **Ask AI**, type a question and press Enter. **Explain step** asks about the current goal. Or use `/lantern Where do I hand this in?`. Scroll the answer with your mouse wheel. Each request is independent. Check important advice against your quest log.
 
 Only the question (up to 440 UTF-8 bytes), class, level, zone, guide mode and up to three suggested steps are included in each AI request. Route details may be shortened to fit. Questions are sent only on request. Do not enter secrets. Cancelling stops waiting for a reply but cannot retract data already sent. The assistant does not play, press keys, click or read process memory.
 

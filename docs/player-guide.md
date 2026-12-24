@@ -1,6 +1,6 @@
 # Forever Lantern player guide
 
-[Install the add-on](../README.md#start-here) · [Controls](#your-guide) · [Guides](#guides) · [Session](#session-performance) · [Next zones](#next-zones) · [Assist](#assist) · [Route planning](#plan-your-current-log) · [Gear](#class-and-specialization)
+[Install the add-on](../README.md#start-here) · [Controls](#your-guide) · [Guides](#guides) · [Session](#session-performance) · [Next zones](#next-zones) · [Training](#training) · [Route planning](#plan-your-current-log) · [Gear](#class-and-specialization)
 
 ## Map data and navigation
 
@@ -12,20 +12,21 @@ On each operating system, install the Forever editions of these add-ons separate
 
 ## Your guide
 
-- `/lantern show` opens the guide. `/lantern` toggles it. The compact card opens by default with the quest, the immediate task, progress and direction. Drag the title to move it. **Back** or `/lantern compact` returns to the card.
+- `/lantern show` opens the guide. `/lantern` toggles it. The compact card opens by default with the quest, the immediate task, progress and direction. Drag the title to move it. **Train** opens class training. **Menu** or `/lantern menu` opens the directory.
+- Every expanded view has **Home**, **Route**, **Training** and **Menu** along the bottom. **Back** restores the previous page, selection and scroll offset where possible. **Home** or `/lantern compact` clears the in-session history and returns to the card.
 - Click the mode name to choose a plan directly. **Fastest** is the initial setting. Your selection is saved per character. **Solo** and **Explore** also suggest nearby quests.
 - **Route** or `/lantern route` swaps the card for a scrollable itinerary. Adjacent steps for the same quest share a heading. Times are cumulative. Rewards appear at delivery. **Then turn in** is a preview until the quest is complete. Clicking a preview locks its next unfinished objective. Click any other step to lock it. Hover to see travel notes, observed pace and reward details.
 - **Auto navigation** starts on by default and remembers each character’s choice. Lantern guides you to the current step through Shortest Path Forever or TomTom. **Pause** and **Resume** control automatic directions. You can also type `/lantern pause` or `/lantern resume`. Planning continues while paused. Changes to guidance wait until combat ends.
 - **Pin** keeps a specific location through route changes until you choose **Unpin**, finish the step or defer it. Manual pins work while paused. Right-click **Pin** to clear Lantern’s marker and pause. Shift-click toggles automatic navigation. Lantern waits for other active journeys, map pins and TomTom targets to clear before starting a new automatic route.
 - The automatic marker hides within 12 yards (11 m) of the current spot and returns if you move more than 20 yards (18 m) away. Your objective stays on the card. Manual pins remain visible on arrival.
-- **…** or `/lantern details` opens the current task, location, travel notes, reward, XP, talent profile and controls. **Later** defers the current step for ten minutes. **Restore** clears deferrals and unlocks the route. **Log** opens the quest or map. **Ask AI** appears here when the experimental link is enabled.
+- **Menu → Details** or `/lantern details` opens the current task, location, travel notes, reward, XP, talent profile and controls. **Later** defers the current step for ten minutes. **Restore** clears deferrals and unlocks the route. **Log** opens the quest or map. **Ask AI** appears here when the experimental link is enabled.
 - Click **Yards** in Details or type `/lantern units metric` for metres and kilometres. Click **m / km** or type `/lantern units yards` to switch back. Lantern remembers each character’s choice. This changes only the display in Lantern. Other navigation add-ons have their own units.
-- Open **Settings** from Route, Details or Assist, or type `/lantern settings`. **Back** returns to the previous panel. Adjust **Scale** and **Background** here. **Combat mini** reduces the guide to a single line during combat and restores the previous view afterwards. These settings are saved per character. `/lantern reset` restores the default layout, removes the lock and clears deferrals.
+- Open **Settings** from Menu, Route, Details or Training, or type `/lantern settings`. **Back** returns to the previous panel. Adjust **Scale** and **Background** here. **Combat mini** reduces the guide to a single line during combat and restores the previous view afterwards. These settings are saved per character. `/lantern reset` restores the default layout, removes the lock and clears deferrals.
 - `/lantern stats` reports recorded turn-ins, quest XP and the last ten hand-ins. History begins at installation and is saved by WoW per character on logout or UI reload. There is no account-wide or Windows/Linux sync.
 
 ## Guides
 
-Choose **Route → Guides** or type `/lantern guides`. Switch between **Level 1-60**, **Dungeons** and **Professions** at the bottom of the panel. **Back** returns to the list or route. Browsing keeps the current waypoint. Select a location to pin it and **Unpin** to resume normal guidance. These tools run locally in both the standalone and desktop editions.
+Choose **Route → Guides** or type `/lantern guides`. Switch between **Level 1-60**, **Dungeons** and **Professions** at the bottom of the panel. **Back** retraces your browsing history. Browsing keeps the current waypoint. Select a location to pin it and **Unpin** to resume normal guidance. These tools run locally in both the standalone and desktop editions.
 
 ### Leveling
 
@@ -63,17 +64,30 @@ Choose **Route → Next zones** or type `/lantern next`. Compare the estimated q
 - A direct follow-up is a forecast. Questie must report a matching unmet prerequisite and no other unmet requirements. The estimate credits it only when the hand-in NPC also starts the next quest. Possible unlocks for the first twelve stops of your existing route appear separately. A short detour through an upcoming hand-in appears when it improves a pickup plan by at least 5% within the first five stops.
 - Rates count quest rewards only. Lantern projects up to one level gain from earlier hand-ins using your remaining XP bar. It adjusts later payouts for older quests and shows the projected level in Route. Kill XP is excluded. The comparison with your current route requires known XP and a fully mapped itinerary. Before acceptance, objective counts and paths are uncertain. Each offer includes at least 75 seconds for local travel, increased for longer known hand-ins, and at least 105 seconds for work. A monster objective models eight kills at your estimated pace, an item objective 150 seconds and other objectives 75 seconds each. Shortest Path Forever can refine travel to the first pickup. Actual leveling speed will vary.
 
-## Assist
+## Training
 
-Open **… → Assist** or type `/lantern assist` to see the nearest class trainer and spell list. Hover over a spell to check the source and requirements. **Settings** contains the three switches below. They start on and are saved per character. These features run locally without the desktop app.
+Click **Train** on the compact card, **Training** beside your spellbook (normally **P**) or type `/lantern training`. The older `/lantern assist` and `/lantern trainer` commands still work. The shortcut appears outside combat on supported spellbook layouts.
+
+**First visit.** Open a trainer and show available, unavailable and learned lessons. Leave the window open for the list to load. Lantern records visible services per character and keeps your previous class listings. Visit other trainers for additional ranks. If a skill is missing, check the trainer’s filters and reopen the trainer. Some trainers only offer starter skills.
+
+Choose **Class**, **Weapon**, **Pet** or **Profession**. In each category you can use the following views.
+
+- **Now** puts skills listed as available at your last visit first. **Check with trainer** separates unmet requirements, spellbook hints and estimates. The compact card shows the class count. A question mark means only candidates to verify were found. Neither count guarantees you can afford a lesson.
+- **Later** groups all recorded future levels. Scroll within a page and use the arrows for more pages. **Known** uses learned trainer rows and, for class training, active spells in the player spellbook.
+- **List** starts with all last-listed available lessons in the category. Click a listed row to skip it or click it again in **Now** to include it. Your choices persist per character. Trainer prices may change. A dash means unknown and a question mark in a total means prices are missing. Pet training points (TP) are separate from coins. Lantern never changes filters or purchases anything.
+- **Class → List** includes the training budget and suggested route detour when prices are available. **Pin trainer** uses the nearest mapped class trainer. Confirm that trainer offers the ranks you want.
+
+Class suggestions before the first visit come from the client spellbook and a partial set of class hints. Other categories need a trainer visit. A cached list can miss skills, especially when trainer filters, pets or professions change. Revisit the trainer with the relevant pet or skill active to refresh it.
+
+### Guidance settings
+
+**Settings** contains the following switches. They start on and are saved per character. They work without the desktop app.
 
 - **Steady route** favors the current step when two plans are close. Changing the first step adds 12 seconds to the search cost. Moving to a different spawn for the same step adds 6 seconds. Solo and Explore use the equivalent distance at normal running speed. The displayed ETA excludes these preferences. Locks, deferrals and completed steps still take priority.
 - **Learning** adjusts the planner after three timed solo kills of a creature or five readable loot checks for a creature and quest item. Details shows your observed pace and drop rate separately from the estimates used for routing. Switching learning off pauses both collection and use. In **Settings**, click **Forget samples** twice within five seconds to clear the data.
 - **Level alerts** gives a short, out-of-combat reminder. Use `/lantern trainer` for the spell list, last observed prices and nearest known class trainer by straight-line distance. **Pin trainer** temporarily overrides automatic quest markers until you clear it or visit a class trainer. It requires a navigation provider. Questie supplies trainer locations.
 
 **Smart Economy** compares your wallet with the last listed prices, counting the cheapest affordable ranks first. **Training budget** compares stopping now with visiting after each of the next five mapped steps. It weighs extra travel, an earlier visit, known hand-in money and usable gear upgrades. A detour over two minutes suggests waiting. Amounts earned from future hand-ins only count after the modeled delivery. Unknown prices and unverified ranks are excluded. Your nearest trainer may have a different selection. Buying, choosing rewards and pinning a trainer always require your input.
-
-Open your class trainer with unlearned ranks visible to refresh the list. **Available now** shows lessons marked available at the last visit. **Check with trainer** separates unverified suggestions and unmet requirements. **Next unlock** groups the next known level. Prices use the last observed cost. A dash means the cost is unknown. **Spellbook** and **Estimate** use the spellbook and a partial list of class spells. The list can miss ranks or show a spell with additional requirements. Lantern never changes trainer filters or buys spells.
 
 **Adaptive Hunting** temporarily favors other spawns around a recent solo kill. The first estimate is 30 seconds minus travel and elapsed time. If only a loot position is available, the wait penalty is capped at 20 seconds. A visible living creature of the same type clears the penalty. With enemy nameplates on, two observed returns after a visible gap let Lantern use your average for that creature. Wandering mobs and other players can affect the estimate. Leaving the patch or losing observation interrupts learning. The 32 most recent sites expire within five minutes and stay in memory only. Saved return times are aggregates for up to 128 creature types. The **Learning** and **Forget samples** controls also cover these observations.
 
@@ -110,7 +124,7 @@ Lantern estimates work from the number of objectives left. When Questie supplies
 
 ![Illustrated Details and Assist panels with a Frost gear comparison, spell ranks and training prices](images/details.svg)
 
-*Illustration with sample characters, prices and rewards.*
+*The 0.8 illustration uses sample characters, prices and rewards. In 0.9, open Training directly from the card and choose List for the budget.*
 
 Use `/lantern spec` to see the active profile, talent totals and the three trees for your class. The tree with the most points normally wins. A question mark indicates the class default when no invested points are available. For a hybrid build, use `/lantern spec 1`, `/lantern spec 2` or `/lantern spec 3` to choose a tree. Use `/lantern spec auto` to follow your talents again.
 

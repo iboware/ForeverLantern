@@ -91,7 +91,11 @@ local refresh,edit,renderRoute,renderDetails,renderAssist,renderSettings,renderN
 local showGuides,renderGuides
 local linked,fighting=false,false
 local view="card"
-local pages={}
+local pages,history={},{}
+local dock=CreateFrame("Frame",nil,frame)
+dock:SetSize(284,23)
+dock:SetPoint("BOTTOM",frame,"BOTTOM",0,7)
+local shortcuts={}
 local function page(id,w,h)
     local p=CreateFrame("Frame",nil,frame)
     p:SetPoint("TOPLEFT")
@@ -101,6 +105,7 @@ local function page(id,w,h)
     return p
 end
 local card=page("card",250,108)
+local directory=page("menu",304,310)
 local routes=page("route",304,310)
 local info=page("details",304,310)
 local assist=page("assist",304,310)
@@ -119,13 +124,32 @@ local function layout()
     local active=fighting and L.db and L.db.combatMini~=false and "combat" or view
     local pageInfo=pages[active]
     if edit and active~="chat" then edit:ClearFocus() end
-    frame:SetSize(pageInfo.w,pageInfo.h)
+    local expanded=active~="card" and active~="combat"
+    dock:SetShown(expanded)
+    frame:SetFrameStrata(active=="assist" and "DIALOG" or "MEDIUM")
+    for id,b in pairs(shortcuts) do
+        b.label:SetTextColor(unpack(active==id and gold or teal))
+        b.indicator:SetShown(active==id)
+    end
+    frame:SetSize(pageInfo.w,pageInfo.h+(expanded and 31 or 0))
     rim:SetWidth(pageInfo.w)
     for id,p in pairs(pages) do p.panel:SetShown(id==active) end
     if L.db then anchor() end
 end
-local function open(id)
+-- Each entry keeps just the local selection and scroll offset, never the
+-- quest snapshot. Re-render live data before clamping a restored offset.
+local function rememberPage()
+    local p=pages[view]
+    history[#history+1]={id=view,selection=p.save and p.save(),offset=p.position and p.position()}
+    if #history>24 then table.remove(history,1) end
+end
+local function open(id,previous,change)
+    if id=="card" then history={}
+    elseif not previous and (view~=id or change) then rememberPage() end
     view=id
+    local p=pages[id]
+    if previous and p.restore then p.restore(previous.selection) end
+    if change then change() end
     layout()
     if id=="guides" then renderGuides(true)
     elseif id=="route" then renderRoute(true)
@@ -133,13 +157,28 @@ local function open(id)
     elseif id=="gear" then renderGear(true)
     elseif id=="next" then renderNext(true)
     elseif id=="details" then renderDetails()
-    elseif id=="assist" then renderAssist()
+    elseif id=="assist" then renderAssist(true)
     elseif id=="settings" then renderSettings() end
+    if previous and previous.offset and p.move then p.move(previous.offset) end
 end
 local function compact() open("card") end
+local function goBack()
+    local prior=table.remove(history)
+    if prior then open(prior.id,prior) else compact() end
+end
+local function openTraining()
+    open("assist",nil,function() pages.assist.restore({"class","now",1}) end)
+end
 local function back(parent,name)
-    button(parent,10,7,52,"< Back",compact)
+    button(parent,10,7,52,"< Back",goBack)
     line(parent,70,8,parent==chat and 121 or 72,21,gold,"GameFontNormal"):SetText(name)
+end
+for i,spec in ipairs({{"card","Home"},{"route","Route"},{"assist","Training"},{"menu","Menu"}}) do
+    local id=spec[1]
+    local b=button(dock,(i-1)*72,0,68,spec[2],function() if view~=id then open(id) end end)
+    b.indicator=rect(b,0,21,68,2,.81,.56,.22)
+    b.indicator:SetDrawLayer("BORDER")
+    shortcuts[id]=b
 end
 local arrived
 local arriveAt,leaveAt=12,20 -- yards
@@ -319,7 +358,7 @@ local function setNavigation(enabled)
     L.db.autoPin=enabled
     refresh()
 end
-local waypoint=button(card,10,80,48,"Pin",function(_,mouse)
+local waypoint=button(card,10,80,36,"Pin",function(_,mouse)
     menu:Hide()
     if fighting or InCombatLockdown() then print("Lantern · Change guidance after combat.") return end
     if mouse=="RightButton" then
@@ -341,7 +380,7 @@ tooltip(waypoint,"Manual waypoint",function()
     local current=marked and (marked.title.."  ·  "..marked.location.."\n") or ""
     return current.."Pin holds a spot until you unpin, defer or finish the step. Right-click clears and pauses. Shift-click toggles automatic navigation."
 end)
-local navigation=button(card,64,80,66,"Pause",function()
+local navigation=button(card,49,80,48,"Pause",function()
     menu:Hide()
     setNavigation(not L.db.autoPin)
 end)
@@ -352,11 +391,35 @@ end)
 local function showRoute()
     if view=="route" then compact() else open("route") end
 end
-button(card,136,80,65,"Route >",showRoute)
-local more=button(card,207,80,33,"...",function() open("details") end)
-tooltip(more,"Details and controls","Rewards, progress, lock, defer, log, optional chat and appearance.")
+button(card,100,80,40,"Route",showRoute)
+local training=button(card,143,80,57,"Train",openTraining)
+local countLevel,countReady,countCheck
+tooltip(training,"Training",function()
+    return ("%d class ranks listed at your last visit. %d more to verify. Open a trainer with all filters visible to refresh."):format(countReady or 0,countCheck or 0)
+end)
+local more=button(card,203,80,37,"Menu",function() open("menu") end)
+tooltip(more,"Menu","Step details, guides, training, gear, session and settings.")
+local function countSuffix(ready,check)
+    if ready>0 then return " "..(ready>99 and "99+" or ready) end
+    return check>0 and (" "..math.min(99,check).."?") or ""
+end
+local function renderTrainingCount()
+    if countLevel~=state.level then
+        -- A partially loaded book must never stop the live quest card.
+        local ok,due=pcall(L.lessons,L.db,state.level)
+        if not ok then training.label:SetText("Train") return end
+        countLevel,countReady,countCheck=state.level,0,0
+        for _,v in ipairs(due) do
+            if v.source=="Listed" then countReady=countReady+1 else countCheck=countCheck+1 end
+        end
+    end
+    local visible=L.db.reminders~=false
+    local suffix=countSuffix(countReady,countCheck)
+    training.label:SetText("Train"..(visible and suffix or ""))
+    training.label:SetTextColor(unpack(visible and suffix~="" and gold or teal))
+end
 local function emptyGuide()
-    if next(L.db.later) then return "Steps deferred","Use ... to restore" end
+    if next(L.db.later) then return "Steps deferred","Menu > Details" end
     if state.total==0 then return "Pick up a quest","Find a yellow !" end
     return "No open steps","Try Solo or Explore"
 end
@@ -384,6 +447,7 @@ local function renderTimer()
     end
 end
 local function renderCard()
+    renderTrainingCount()
     countText:SetTextColor(unpack(muted))
     cardMode.label:SetText(L.db.mode)
     routeMode.label:SetText(L.db.mode)
@@ -430,13 +494,11 @@ local function right(parent,x,y,w,h,color)
     f:SetJustifyH("RIGHT")
     return f
 end
-local settingsOrigin="details"
 local function panelHeader(parent,title)
     back(parent,title)
     local gear=C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("QuestLog-icon-setting")
     local caption=gear and "|A:QuestLog-icon-setting:13:13|a Settings" or "Settings"
     button(parent,225,7,69,caption,function()
-        settingsOrigin=view
         open("settings")
     end)
     rect(parent,10,35,284,1,.19,.28,.31)
@@ -460,6 +522,12 @@ local function panelList(parent,top,height)
             thumb:SetHeight(size)
             thumb:ClearAllPoints()
             thumb:SetPoint("TOPLEFT",parent,"TOPLEFT",297,-top-(height-size)*pos/limit)
+        end
+    end
+    for _,p in pairs(pages) do
+        if p.panel==parent then
+            p.position=function() return scroll:GetVerticalScroll() end
+            p.move=move
         end
     end
     scroll:EnableMouseWheel(true)
@@ -589,7 +657,6 @@ do
         renderPerformance(false)
     end)
     button(panel,10,280,78,"Gear",function() open("gear") end)
-    button(panel,95,280,77,"Route",function() open("route") end)
     renderPerformance=function(top)
         local m=L.sessionStats()
         reset.label:SetText(confirm>GetTime() and "Click to reset" or "Reset session")
@@ -705,20 +772,22 @@ do
         local line=tab=="professions" and selected and L.skills(state)[selected[1]]
         return line and line.rank<300 and selected[3]~="Gather" and selected[1]~=356 and selected[1]~=633
     end
+    pages.guides.save=function() return {tab,selected,batch} end
+    pages.guides.restore=function(saved)
+        tab,selected,batch=saved[1],saved[2],saved[3]
+        pages.guides.skills=tab=="professions"
+    end
     local function choose(v)
-        selected=v
-        batch=1
-        renderGuides(true)
+        open("guides",nil,function() selected,batch=v,1 end)
     end
     local function show(id)
-        tab,selected,batch=id,nil,1
-        pages.guides.skills=id=="professions"
-        open("guides")
+        open("guides",nil,function()
+            tab,selected,batch=id,nil,1
+            pages.guides.skills=id=="professions"
+        end)
     end
     showGuides=show
-    button(panel,10,7,52,"< Back",function()
-        if selected then choose(nil) else open("route") end
-    end)
+    button(panel,10,7,52,"< Back",goBack)
     local mode=button(panel,199,7,95,"",function()
         if tab=="leveling" then
             L.db.followLevels=not L.db.followLevels
@@ -963,7 +1032,7 @@ end
 do
     local panel=page("next",304,310)
     panelHeader(panel,"NEXT")
-    button(panel,145,7,74,"Route",function() open("route") end)
+
     local list=panelList(panel,39,235)
     rect(panel,10,276,284,1,.19,.28,.31)
     line(panel,10,280,284,22,muted):SetText("Quest XP estimates · Click a zone to pin")
@@ -1043,8 +1112,8 @@ do
         elseif ToggleQuestLog then ToggleQuestLog()
         elseif ToggleWorldMap then ToggleWorldMap() end
     end)
-    local assistButton=button(info,10,282,214,"Assist",function() open("assist") end)
-    tooltip(assistButton,"Class training","View your nearest trainer, current lessons and next unlocks.")
+    local guidesButton=button(info,10,282,214,"Guides",function() showGuides("leveling") end)
+    tooltip(guidesButton,"Guides","Leveling, dungeons and professions.")
     local ai=button(info,152,282,72,"Ask AI",function() if linked then open("chat") end end)
     button(info,230,282,64,"Hide",hide)
     local last
@@ -1058,9 +1127,9 @@ do
         spec:SetText(profile and (profile.name..(profile.source=="default" and " ?" or "")) or "Class fallback")
         ai:SetShown(linked)
         local width=linked and 136 or 214
-        assistButton:SetWidth(width)
-        assistButton.fill:SetWidth(width)
-        assistButton.label:SetWidth(width-2)
+        guidesButton:SetWidth(width)
+        guidesButton.fill:SetWidth(width)
+        guidesButton.label:SetWidth(width-2)
         lock.label:SetText(L.db.focus and "Unlock" or "Lock")
         units.label:SetText(L.db.metric and "m / km" or "Yards")
         local v=first
@@ -1110,12 +1179,11 @@ do
 end
 
 do
-    panelHeader(assist,"ASSIST")
-    local level=right(assist,145,7,74,23,muted)
+    panelHeader(assist,"TRAINING")
+    local level=right(assist,148,7,70,23,muted)
     local nearest
-    local name=line(assist,10,40,178,20,white,"GameFontHighlight")
-    local place=line(assist,10,61,284,17,teal)
-    local visit=button(assist,195,40,99,"Pin trainer",function()
+    local name=line(assist,10,68,181,24,teal)
+    local visit=button(assist,195,68,99,"Pin trainer",function()
         if InCombatLockdown() then return end
         if marked and marked.kind=="trainer" then clearWaypoint()
         elseif not nearest then print("Lantern · No verified class trainer nearby. Check Questie and map data.") return
@@ -1124,28 +1192,72 @@ do
     end)
     tooltip(visit,"Trainer guidance",function()
         return (nearest and nearest.title.." · "..L.location(nearest).."\n" or "")..
-            "Nearest known class trainer by straight-line distance. Auto navigation waits until you visit or clear this marker."
+            "Nearest known class trainer. The selection can vary. Pinning pauses quest directions until you visit or clear the pin."
     end)
-    local list=panelList(assist,82,191)
+    local list=panelList(assist,123,150)
     rect(assist,10,276,284,1,.19,.28,.31)
-    local samples=line(assist,10,280,284,22,muted)
-    local last
-    local function lesson(v,locked,wallet)
-        local listed=v.source=="Listed"
-        local rank=v.rank>0 and ("Rank "..v.rank.." · ") or ""
-        local source=v.source
-        local help=listed and "Available at your last visit." or source=="Check requirements" and
-            "Unavailable at your last visit. Check level and prerequisites." or
-            "A suggestion from your spellbook or class progression. Verify it at your trainer."
-        local price=L.lessonPrice(v.cost)
-        if listed and wallet and v.cost and v.cost>wallet then
-            source="Need "..L.lessonPrice(v.cost-wallet).." more"
+    local kind,filter,part="class","now",1
+    local kinds,filters={},{}
+    local names={class="class trainer",weapon="weapon master",profession="profession trainer",pet="pet trainer"}
+    pages.assist.save=function() return {kind,filter,part} end
+    pages.assist.restore=function(v) kind,filter,part=unpack(v) end
+    pages.assist.visit=function(category)
+        if category~=kind then
+            kind,filter,part=category,"now",1
+            renderAssist(true)
         end
+    end
+    local function selectPage(category,group)
+        if kind==category and filter==group then return end
+        open("assist",nil,function() kind,filter,part=category,group,1 end)
+    end
+    local function tabs(y,items,buttons,isKind)
+        for i,spec in ipairs(items) do
+            local key=spec[1]
+            local b=button(assist,10+(i-1)*72,y,68,spec[2],function()
+                if isKind then selectPage(key,"now") else selectPage(kind,key) end
+            end)
+            b.indicator=rect(b,0,21,68,2,.81,.56,.22)
+            b.indicator:SetDrawLayer("BORDER")
+            buttons[key]=b
+        end
+    end
+    tabs(40,{{"class","Class"},{"weapon","Weapon"},{"pet","Pet"},{"profession","Profession"}},kinds,true)
+    tabs(96,{{"now","Now"},{"later","Later"},{"known","Known"},{"list","List"}},filters,false)
+    tooltip(filters.list,"Shopping list","Listed lessons are included by default. Click a lesson to skip or restore it. Nothing is purchased.")
+    local function turn(delta)
+        part=math.max(1,part+delta)
+        renderAssist(true)
+    end
+    local prev=button(assist,10,280,32,"<",function() turn(-1) end)
+    local nextPage=button(assist,262,280,32,">",function() turn(1) end)
+    local summary=button(assist,46,280,212,"",function() selectPage(kind,filter=="list" and "now" or "list") end)
+    tooltip(summary,"Shopping list","Review the selected costs or return to current lessons. Pet training points are counted separately.")
+    local function selectLesson(key)
+        L.toggleLesson(L.db,kind,key)
+        renderAssist(false)
+    end
+    local function lesson(v)
+        local listed=v.source=="Listed" and (filter=="now" or filter=="list")
+        local locked=filter=="later"
+        local rank=v.rankText or (v.rank>0 and "Rank "..v.rank or nil)
+        local info={}
+        if rank then info[#info+1]=rank end
+        if v.skill and v.skill~="" then info[#info+1]=v.skill.." "..(v.skillRank or "") end
+        if v.trainer then info[#info+1]=v.trainer end
+        local status=listed and (v.skipped and "Skipped" or "On list") or filter=="known" and "Known" or
+            v.source=="Check requirements" and "Check requirements" or v.source
+        table.insert(info,1,status)
+        local price=v.points and v.cost and (v.cost.." TP") or L.lessonPrice(v.cost)
+        local help=listed and "Available at last visit. Click to "..(v.skipped and "include in" or "remove from").." your shopping list."
+            or filter=="known" and "Learned according to the spellbook or a trainer."
+            or v.source=="Check requirements" and "Unavailable at last visit. Check prerequisites and earlier ranks."
+            or "Suggestion only. Check with your trainer."
         list.row({title=v.name,icon=L.lessonIcon(v),locked=locked,
-            sub=rank..(source=="Listed" and "Last listed" or source),value=price,valueColor=locked and muted or gold,
-            color=locked and muted or white,accent=locked and muted or listed and green or gold,
-            tipTitle=v.name,help=rank.."Level "..v.level.." · "..price.."\n"..help..
-                "\nShow unlearned ranks at the trainer to refresh listings and prices."})
+            sub=table.concat(info," · "),value=filter~="known" and price or nil,valueColor=locked and muted or gold,
+            color=(locked or v.skipped) and muted or white,accent=listed and not v.skipped and green or locked and muted or gold,
+            step=v.key,action=listed and selectLesson or nil,
+            help=(v.level>0 and "Level "..v.level.." · " or "")..help})
     end
     local function budget(plan)
         if not plan.money then return end
@@ -1170,42 +1282,126 @@ do
         list.row({title=title,value=available,sub=sub,accent=plan.afford>0 and green or gold,
             help="Cheapest listed ranks first. Prices, requirements and trainers may differ. Travel includes the detour back to your next stop when known."})
     end
-    renderAssist=function()
-        if not state then return end
-        nearest=L.nearestTrainer(state)
-        name:SetText(nearest and nearest.title or "No trainer located")
-        place:SetText(nearest and L.location(nearest) or "Check Questie and your map position.")
-        level:SetText("Level "..state.level)
+    renderAssist=function(reset)
+        if not state or fighting or InCombatLockdown() then return end
+        local due,future,known,c=L.lessons(L.db,state.level,kind)
+        nearest=kind=="class" and L.nearestTrainer(state) or nil
+        local where=nearest and nearest.title..(nearest.dist and " · "..L.distanceText(nearest.dist) or "")
+        name:SetText(where or (c.trainer and "Last · "..c.trainer) or (kind=="class" and "No trainer located" or "Visit a "..names[kind]))
+        level:SetText("Lv "..state.level)
+        local showPin=kind=="class" and (nearest~=nil or (marked and marked.kind=="trainer") or false)
+        name:SetWidth(showPin and 181 or 284)
+        visit:SetShown(showPin)
         visit.label:SetText(marked and marked.kind=="trainer" and "Clear trainer" or "Pin trainer")
-        local due,future=L.lessons(L.db,state.level)
-        local plan=L.economy(state,steps,nearest,due)
-        budget(plan)
-        local ready=0
-        for _,v in ipairs(due) do if v.source=="Listed" then ready=ready+1 end end
-        if ready>0 then
-            list.section("AVAILABLE NOW",tostring(ready))
-            for i=#due,1,-1 do if due[i].source=="Listed" then lesson(due[i],false,plan.money) end end
+        local ready,check,shopping={},{},{}
+        local coins,points,unknown=0,0,0
+        for i=#due,1,-1 do
+            local v=due[i]
+            if v.source=="Listed" then
+                ready[#ready+1]=v
+                if not v.skipped then
+                    shopping[#shopping+1]=v
+                    if type(v.cost)~="number" or v.cost<0 then unknown=unknown+1
+                    elseif v.points then points=points+v.cost
+                    else coins=coins+v.cost end
+                end
+            else check[#check+1]=v end
         end
-        if #due>ready then
-            list.section("CHECK WITH TRAINER",tostring(#due-ready))
-            for i=#due,1,-1 do if due[i].source~="Listed" then lesson(due[i],false,plan.money) end end
+        for id,b in pairs(kinds) do b.indicator:SetShown(kind==id) end
+        for id,b in pairs(filters) do b.indicator:SetShown(filter==id) end
+        filters.now.label:SetText("Now"..countSuffix(#ready,#check))
+        filters.later.label:SetText("Later "..#future)
+        filters.list.label:SetText("List "..#shopping)
+        local rows=filter=="known" and known or filter=="later" and future or filter=="list" and shopping or ready
+        local count=#rows+(filter=="now" and #check or 0)
+        local pageSize=10
+        local pagesCount=math.max(1,math.ceil(count/pageSize))
+        part=math.min(part,pagesCount)
+        prev:SetShown(part>1)
+        nextPage:SetShown(part<pagesCount)
+        local total=(coins>0 or points==0) and L.lessonPrice(coins) or ""
+        if points>0 then total=total..(coins>0 and " + " or "")..points.." TP" end
+        if unknown>0 then total=(unknown==#shopping and "Price unknown" or total.." + ?") end
+        if #shopping==0 then total="Empty" end
+        local pageText=pagesCount>1 and (part.."/"..pagesCount.." · ") or ""
+        summary.label:SetText(pageText..(filter=="list" and "Now  ·  " or "List  ·  ")..total)
+        if filter=="now" and part==1 then
+            if not c.scanned and #ready==0 and not c.filtered then
+                list.row({title="Visit a "..names[kind],accent=gold,
+                    sub="Open training and show all ranks to save lessons and prices. Suggestions may be incomplete."})
+            elseif c.filtered then
+                list.row({title="Some ranks are hidden",sub="Show available and unavailable lessons at the trainer.",accent=gold})
+            elseif #ready==0 and #check==0 then
+                list.row({title="No lessons listed for now",sub="Check Later or revisit a trainer to update the list."})
+            end
+        elseif filter=="list" and part==1 then
+            if #shopping==0 then list.row({title="Your list is empty",sub="Open Now and select a listed lesson."})
+            else list.section("SHOPPING LIST",total) end
+        elseif filter=="known" and count==0 then
+            list.row({title="No learned ranks recorded",sub="Show learned skills at a "..names[kind].." to fill this list."})
+        elseif filter=="later" and count==0 then
+            list.row({title="No future ranks recorded",sub="Show unavailable skills at a "..names[kind].." to refresh."})
         end
-        if #due==0 then
-            list.section("CURRENT LEVEL")
-            list.row({title="No outstanding lessons found",sub="Visit your trainer to refresh the list.",accent=muted})
+        local group
+        for i=(part-1)*pageSize+1,math.min(count,part*pageSize) do
+            local v=rows[i] or check[i-#rows]
+            local section
+            if filter=="later" then section="Level "..v.level
+            elseif filter=="now" then section=i<=#rows and "AVAILABLE AT LAST VISIT" or "CHECK WITH TRAINER" end
+            if section and section~=group then list.section(section) group=section end
+            lesson(v)
         end
-        if #future>0 then
-            list.section("NEXT UNLOCK","|TInterface\\Buttons\\LockButton-Locked-Up:14:14|t Level "..future[1].level)
-            for _,v in ipairs(future) do
-                if v.level~=future[1].level then break end
-                lesson(v,true)
+        if filter=="now" and #ready>0 and part==1 then
+            list.row({title="Edit your shopping list",sub="Click a listed lesson to skip or restore it. Purchases stay manual."})
+        end
+        if filter=="list" and #shopping>0 and part==1 then
+            if kind=="class" then budget(L.economy(state,steps,nearest,shopping))
+            else
+                local wallet=GetMoney and GetMoney()
+                if wallet and coins>0 then list.section("IN BAGS",L.lessonPrice(wallet)) end
             end
         end
-        local key=state.level.."/"..#due.."/"..#future
-        list.finish(key~=last)
-        last=key
-        samples:SetText((L.db.learning==false and "Paused" or "Learning").." · "..L.sampleText(L.db))
+        list.finish(reset)
     end
+end
+
+-- PlayerSpells is load-on-demand. The shortcut is a separate, unprotected
+-- frame. Do not modify the book's tabs, key bindings or secure handlers.
+do
+    local book,shortcut
+    local events=CreateFrame("Frame")
+    local function sync()
+        if not shortcut then return end
+        shortcut:SetShown(not InCombatLockdown() and book:IsVisible())
+    end
+    local function attach()
+        if book then sync() return end
+        if not L.db or InCombatLockdown() then return end
+        local host=PlayerSpellsFrame and PlayerSpellsFrame.SpellBookFrame or SpellBookFrame
+        if not host or not host.HookScript or not host.IsVisible then return end
+        book=host
+        shortcut=button(UIParent,0,0,94,"Training",function()
+            if InCombatLockdown() then return end
+            L.db.hidden=false
+            frame:Show()
+            refresh()
+            openTraining()
+        end)
+        shortcut:ClearAllPoints()
+        shortcut:SetPoint("TOPLEFT",book,"TOPRIGHT",5,-40)
+        shortcut:SetClampedToScreen(true)
+        shortcut:SetFrameStrata("DIALOG")
+        tooltip(shortcut,"Forever Lantern","Open class training, future ranks and your shopping list.")
+        book:HookScript("OnShow",sync)
+        book:HookScript("OnHide",function() shortcut:Hide() end)
+        events:UnregisterEvent("ADDON_LOADED")
+        sync()
+    end
+    for _,event in ipairs({"ADDON_LOADED","PLAYER_ENTERING_WORLD","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED"}) do
+        events:RegisterEvent(event)
+    end
+    events:SetScript("OnEvent",attach)
+    pages.assist.attachBook=attach
 end
 
 local function appearance()
@@ -1214,7 +1410,7 @@ local function appearance()
     anchor()
 end
 do
-    button(settings,10,7,52,"< Back",function() open(settingsOrigin) end)
+    button(settings,10,7,52,"< Back",goBack)
     line(settings,70,8,145,21,gold,"GameFontNormal"):SetText("SETTINGS")
     rect(settings,10,35,284,1,.19,.28,.31)
     line(settings,10,40,284,18,gold):SetText("DISPLAY")
@@ -1255,11 +1451,12 @@ do
     tooltip(forget,"Forget samples","Click twice within five seconds to erase this character's fight times, loot checks, return estimates, detours and gear votes. Manual weights stay fixed.")
     local samples=line(settings,10,236,284,20,muted)
     rect(settings,10,267,284,1,.19,.28,.31)
-    for i,link in ipairs({{"Route","route"},{"Assist","assist"},{"Gear","gear"},{"Session","performance"}}) do
-        local id=link[2]
-        button(settings,10+(i-1)*73,277,65,link[1],function() open(id) end)
-    end
+    local auto=button(settings,10,277,139,"",function() setNavigation(not L.db.autoPin) end)
+    tooltip(auto,"Auto navigation","Pause or resume automatic quest waypoints. Manual pins keep priority.")
+    button(settings,155,277,67,"Gear",function() open("gear") end)
+    button(settings,227,277,67,"Session",function() open("performance") end)
     renderSettings=function()
+        auto.label:SetText("Auto navigation · "..(L.db.autoPin and "On" or "Off"))
         showScale() showOpacity() mini() reminder() stable() learning()
         units.label:SetText(L.db.metric and "Units · m / km" or "Units · Yards")
         forget.label:SetText(confirmUntil>GetTime() and "Click to confirm" or "Forget samples")
@@ -1267,6 +1464,24 @@ do
     end
 end
 
+do
+    panelHeader(directory,"MENU")
+    local function links(y,title,items)
+        line(directory,10,y,284,18,gold):SetText(title)
+        for i,item in ipairs(items) do
+            local id=item[2]
+            button(directory,10+(i-1)%2*145,y+21+math.floor((i-1)/2)*29,139,item[1],function()
+                if id=="leveling" or id=="dungeons" or id=="professions" then showGuides(id)
+                elseif id=="hide" then hide()
+                else open(id) end
+            end)
+        end
+    end
+    links(43,"QUESTS",{{"Details","details"},{"Next zones","next"},{"Level 1-60","leveling"},{"Dungeons","dungeons"}})
+    links(130,"CHARACTER",{{"Professions","professions"},{"Gear","gear"},{"Session","performance"},{"Hide Lantern","hide"}})
+    label(directory,10,226,284,70,"GameFontHighlightSmall",muted):SetText(
+        "Details has Lock, Later and Restore. Training shows skills and prices from your trainers. Use Home to return to the compact card.")
+end
 back(chat,"ASK AI")
 local chatBody=CreateFrame("Frame",nil,chat)
 chatBody:SetPoint("TOPLEFT",chat,"TOPLEFT",0,-34)
@@ -1383,6 +1598,7 @@ local function queue()
 end
 frame:SetScript("OnEvent",function(_,event,...)
     if event~="PLAYER_LOGIN" and not L.db then return end
+    if event=="PLAYER_LEVEL_UP" or event=="SPELLS_CHANGED" or event=="LEARNED_SPELL_IN_TAB" then countLevel=nil end
     if event=="SKILL_LINES_CHANGED" or event=="TRADE_SKILL_SHOW" or event=="TRADE_SKILL_CLOSE"
         or event=="TRADE_SKILL_LIST_UPDATE" or event=="BAG_UPDATE_DELAYED" then
         if view=="guides" and frame:IsShown() and pages.guides.skills then queue() end
@@ -1428,9 +1644,12 @@ frame:SetScript("OnEvent",function(_,event,...)
         sessionTurns=d.turns
         chosen=d.previous
         fighting=InCombatLockdown()
+        pages.assist.attachBook()
         L.registerLearning()
-        L.registerTrainer(function()
-            if marked and marked.kind=="trainer" then clearWaypoint() end
+        L.registerTrainer(function(kind)
+            countLevel=nil
+            if view=="assist" and frame:IsShown() then pages.assist.visit(kind) end
+            if marked and marked.kind=="trainer" and kind=="class" then clearWaypoint() end
             queue()
         end)
         appearance()
@@ -1459,7 +1678,7 @@ end)
 for _,e in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","QUEST_LOG_UPDATE","QUEST_TURNED_IN",
     "QUEST_ACCEPTED","QUEST_REMOVED","PLAYER_XP_UPDATE","PLAYER_EQUIPMENT_CHANGED","PLAYER_LEVEL_UP","ZONE_CHANGED_NEW_AREA","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED"}) do frame:RegisterEvent(e) end
 for _,event in ipairs({"SKILL_LINES_CHANGED","TRADE_SKILL_SHOW","TRADE_SKILL_CLOSE","TRADE_SKILL_LIST_UPDATE","BAG_UPDATE_DELAYED",
-    "PLAYER_MONEY","TAXIMAP_OPENED","TAXIMAP_CLOSED","PLAYER_MOUNT_DISPLAY_CHANGED","TRAIT_CONFIG_UPDATED","PLAYER_TALENT_UPDATE"}) do
+    "SPELLS_CHANGED","LEARNED_SPELL_IN_TAB","PLAYER_MONEY","TAXIMAP_OPENED","TAXIMAP_CLOSED","PLAYER_MOUNT_DISPLAY_CHANGED","TRAIT_CONFIG_UPDATED","PLAYER_TALENT_UPDATE"}) do
     pcall(frame.RegisterEvent,frame,event)
 end
 SLASH_FOREVERLANTERN1="/lantern"
@@ -1520,8 +1739,10 @@ SlashCmdList.FOREVERLANTERN=function(text)
     elseif text=="route" then showRoute()
     elseif text=="compact" then compact()
     elseif text=="details" then open("details")
-    elseif text=="assist" or text=="trainer" then open("assist")
-    elseif text=="settings" or text=="learning" then settingsOrigin="details" open("settings")
+    elseif text=="training" or text=="assist" or text=="trainer" then
+        openTraining()
+    elseif text=="settings" or text=="learning" then open("settings")
+    elseif text=="menu" then open("menu")
     elseif text=="chat" and linked then open("chat")
     elseif text=="help" then
         print("Lantern · /lantern fastest, xp, items or balanced plans the current log. /lantern route displays every step.")
@@ -1532,8 +1753,8 @@ SlashCmdList.FOREVERLANTERN=function(text)
         print("Later defers a step for 10 minutes. Restore brings it back. Use /lantern pause or /lantern resume for auto navigation.")
         print("/lantern spec shows your weights profile. /lantern spec 1, 2, 3 or auto changes it.")
         print("/lantern units metric or /lantern units yards changes the distance display.")
-        print("/lantern assist for class training. /lantern settings for display, route stability and learning.")
-        print("/lantern show, reset or stats. Use ... for details, controls and resizing.")
+        print("/lantern training for skills and shopping lists. /lantern settings for display, route stability and learning.")
+        print("/lantern show, reset or stats. Use /lantern menu for all panels.")
     elseif text=="test" then ask("LANTERN_PING",true)
     elseif text=="stats" then
         print(("Lantern · %d turn-ins · %d quest XP since installation"):format(L.db.turns,L.db.questXP or 0))
