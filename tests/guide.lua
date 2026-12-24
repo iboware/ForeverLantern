@@ -66,7 +66,9 @@ print("PASS · live-style log, Questie pickup and hand-in, log-only fallback")
 local periodic,proximity,sessionTicker
 local now=3
 local cells,display,canvas,scheduled={},nil,nil,nil
+local bookEvents
 local methods,fonts={},{}
+function methods:RegisterEvent(name) if name=="ADDON_LOADED" then bookEvents=self end end
 function methods:SetShown(on)self.visible=on end
 function methods:SetSize(w,h)self.w=w self.h=h end
 function methods:SetHeight(h)self.h=h end
@@ -197,7 +199,7 @@ do
         assert(suggestions.pickups and #suggestions==1 and not suggestions.summary)
     end
     command("xp")
-    click("Route >")
+    click("Route")
     assert(#findLabel("XP resumes")==1)
     click("Accept")
     assert(L.db.focus=="7/accept/0")
@@ -476,8 +478,8 @@ end
 click("Fastest")
 click("Balanced")
 assert(L.db.mode=="Balanced")
-click("Route >")
-size(304,310)
+click("Route")
+size(304,341)
 assert(#findLabel("The Cult of the Damned")==1 and #findLabel("900 XP")==2) -- total and one delivery
 assert(#findLabel("3 stops · 1 hand-in · 900 XP")==1)
 assert(#findLabel("Dark Neophyte")==1 and #findLabel("Then turn in")==1)
@@ -510,12 +512,13 @@ display.scripts.OnEvent(display,"QUEST_LOG_UPDATE")
 assert(#findLabel("3/8")==1)
 InCombatLockdown=val(false)
 display.scripts.OnEvent(display,"PLAYER_REGEN_ENABLED")
-size(304,310)
+size(304,341)
 click("Then turn in")
 size(250,108)
 assert(L.db.focus=="11/do/1")
-click("...")
-size(304,310)
+click("Menu")
+click("Details")
+size(304,341)
 quest.best={name="Frost Gloves",points=6.5,choice=true,icon=1234}
 periodic()
 assert(#findLabel("REWARD")==1 and #findLabel("900 XP")==1)
@@ -527,7 +530,7 @@ click("Settings")
 click("Combat mini")
 assert(L.db.combatMini==false)
 display.scripts.OnEvent(display,"PLAYER_REGEN_DISABLED")
-size(304,310)
+size(304,341)
 display.scripts.OnEvent(display,"PLAYER_REGEN_ENABLED")
 click("+",1)
 click("-",2)
@@ -546,10 +549,10 @@ click("Restore")
 assert(not next(L.db.later))
 assert(L.location({pin={zone="Other",x=.5,y=.6},dist=200}):match("200 yd"))
 command("details")
-click("Assist")
-size(304,310)
+click("Training")
+size(304,341)
 do
-    assert(#findLabel("No outstanding lessons")==1 and #findLabel("Forget samples")==0)
+    assert(#findLabel("Visit a class trainer")==1 and #findLabel("Forget samples")==0)
     local prior=L.scan
     L.scan=function() local st=prior() st.level=2 return st end
     C_Spell={GetSpellTexture=function(id) if type(id)=="number" then return id+100 end end}
@@ -560,16 +563,22 @@ do
         late={name="Later spell",rank=1,level=8,cost=200},
     }
     periodic()
-    assert(#findLabel("AVAILABLE NOW")==1 and #findLabel("NEXT UNLOCK")==1)
-    assert(#findLabel("Level 4")==1 and #findLabel("Later spell")==0)
+    assert(#findLabel("AVAILABLE AT LAST VISIT")==1 and #findLabel("Later 2")==1)
     local price=findLabel("10|Tcopper|t")[1]
+    if price.align~="RIGHT" then price=findLabel("10|Tcopper|t")[2] end
     local spell=findLabel("Rockbiter Weapon")[1]
-    local future=findLabel("Earth Shock")[1]
     assert(price.align=="RIGHT" and price.wrap==false and price.parent==spell.parent)
     assert(spell.parent.icon.texture==8117 and not spell.parent.icon.desat)
+    assert(spell.anchor[4]+spell.w<283-price.w-7)
+    click("Rockbiter Weapon")
+    assert(#findLabel("Skipped")==1 and #findLabel("List 0")==1)
+    click("Rockbiter Weapon")
+    click("Later 2")
+    assert(#findLabel("Level 4")==1 and #findLabel("Later spell")==1)
+    local future=findLabel("Earth Shock")[1]
     assert(future.parent.icon.desat and future.parent.icon.texture==8142)
     assert(findLabel("1|Tsilver|t")[1].parent==future.parent)
-    assert(spell.anchor[4]+spell.w<283-price.w-7)
+    click("List 1")
     GetMoney=val(3)
     display.scripts.OnEvent(display,"PLAYER_MONEY")
     assert(#findLabel("TRAINING BUDGET")==1 and #findLabel("Save for training")==1)
@@ -578,23 +587,36 @@ do
     display.scripts.OnEvent(display,"PLAYER_MONEY")
     assert(#findLabel("1/1 affordable")==1)
     GetMoney=nil
+    click("Now 1")
     L.db.lessons.rock.name=string.rep("Long spell name ",13)
     L.db.lessons.rock.available=false
     periodic()
-    assert(#findLabel("AVAILABLE NOW")==0 and #findLabel("CHECK WITH TRAINER")==1)
+    assert(#findLabel("AVAILABLE AT LAST VISIT")==0 and #findLabel("CHECK WITH TRAINER")==1)
     local long=findLabel("Long spell name")[1]
-    assert(long.h>16 and long.parent.h>=long.h+15 and long.parent==price.parent)
+    assert(long.h>16 and long.parent.h>=long.h+15)
     local scroller=long.parent.parent.parent
     scroller.scripts.OnMouseWheel(scroller,-1)
     assert(scroller.scroll>0)
     periodic()
     assert(scroller.scroll>0)
+    local oldScroll=scroller.scroll
+    click("Menu")
+    click("Dungeons")
+    click("< Back")
+    assert(#findLabel("CHARACTER")==1)
+    click("< Back")
+    assert(scroller.scroll==oldScroll and #findLabel("Long spell name")==1)
     L.scan=prior L.db.lessons=nil C_Spell=nil C_CurrencyInfo=nil
     periodic()
     assert(scroller.scroll==0 and #findLabel("Earth Shock")==0)
     print("PASS · trainer groups, live icons and currency, aligned prices, long spell rows, scrolling and recycled frames")
 end
 click("Settings")
+local oldAuto=L.db.autoPin
+click("Auto navigation")
+assert(L.db.autoPin~=oldAuto)
+click("Auto navigation")
+assert(L.db.autoPin==oldAuto)
 click("Learning")
 click("Steady route")
 click("Level alerts")
@@ -609,10 +631,64 @@ click("Steady route")
 click("Level alerts")
 assert(L.db.learning and L.db.steady and L.db.reminders)
 click("< Back")
-assert(#findLabel("ASSIST")==1)
-click("< Back")
+assert(#findLabel("TRAINING")==1)
+click("Home")
 size(250,108)
 print("PASS · Assist settings, explicit reset, trainer pin overrides automatic navigation until cleared")
+do
+    local oldScan=L.scan
+    local st=oldScan()
+    st.level=2
+    L.scan=function() return st end
+    command("compact")
+    L.db.lessons={}
+    for i=1,35 do
+        L.db.lessons["Spell#"..i]={name="Spell",rank=i,level=i+2,available=i==1,cost=i*10}
+    end
+    display.scripts.OnEvent(display,"SPELLS_CHANGED")
+    assert(#findLabel("Train 1")==0)
+    st.level=3
+    display.scripts.OnEvent(display,"PLAYER_LEVEL_UP",3)
+    assert(#findLabel("Train 1")==1)
+    click("Train 1")
+    click("Later 34")
+    assert(#findLabel("Level 4")==1 and #findLabel("Level 14")==0)
+    click(">")
+    assert(#findLabel("Level 14")==1 and #findLabel("Level 4")==0)
+    click("Pet")
+    assert(#findLabel("Visit a pet trainer")>=1 and #findLabel("Level 14")==0)
+    click("Profession")
+    click("Weapon")
+    assert(#findLabel("Visit a weapon master")>=1)
+    click("Known")
+    assert(#findLabel("No learned ranks recorded")==1)
+    click("Home")
+    -- Simulate a load-on-demand book after login, then combat, hide and reopen.
+    local book=obj(UIParent)
+    book.HookScript=methods.SetScript
+    book.IsVisible=methods.IsShown
+    book:Hide()
+    PlayerSpellsFrame={SpellBookFrame=book}
+    local listener=bookEvents
+    assert(listener)
+    listener.scripts.OnEvent(listener,"ADDON_LOADED","Blizzard_PlayerSpells")
+    assert(#findLabel("Training")==0)
+    book:Show() book.scripts.OnShow()
+    assert(#findLabel("Training")==1)
+    InCombatLockdown=val(true)
+    listener.scripts.OnEvent(listener,"PLAYER_REGEN_DISABLED")
+    assert(#findLabel("Training")==0)
+    InCombatLockdown=val(false)
+    listener.scripts.OnEvent(listener,"PLAYER_REGEN_ENABLED")
+    click("Training")
+    assert(#findLabel("AVAILABLE AT LAST VISIT")==1)
+    book:Hide() book.scripts.OnHide()
+    click("Home")
+    assert(#findLabel("Training")==0)
+    L.db.lessons=nil L.scan=oldScan
+    display.scripts.OnEvent(display,"SPELLS_CHANGED")
+    print("PASS · level badge, paged future ranks, category hints, lazy spellbook button and combat visibility")
+end
 command("reset")
 assert(L.db.scale==nil and L.db.combatMini==nil and L.db.turns==1)
 L.scan=scan
@@ -635,7 +711,7 @@ now=now-1
 C_QuestLog.GetQuestTimers=nil
 periodic()
 command("gear")
-size(304,310)
+size(304,341)
 local function intellect() return L.profile(L.db).weights.INTELLECT end
 local base=intellect()
 click("Intellect")
@@ -677,9 +753,9 @@ do
     command("compact")
     periodic()
     local original=initial
-    click("Route >")
+    click("Route")
     click("Guides")
-    size(304,310)
+    size(304,341)
     assert(#findLabel("Guide quest 1235")==1)
     click("Follow · Off")
     assert(L.db.followLevels)
@@ -739,10 +815,13 @@ L.send("test","")
 assert(not L.active() and not canvas)
 SlashCmdList.FOREVERLANTERN("link on")
 assert(L.linkEnabled and not L.db.linkEnabled)
-click("...")
+click("Menu")
+click("Details")
 click("Ask AI")
-size(350,256)
+size(350,287)
 click("< Back")
+assert(#findLabel("DETAILS")==1)
+click("Home")
 size(250,108)
 local message
 local reply=L.reply

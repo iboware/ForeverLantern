@@ -38,13 +38,25 @@ end
 local companion={}
 for _,id in ipairs({543,2878,2879,3306,3545,3620,3622,3624,3688,3698,4320,10086,10088,10089,10090,
     5520,5749,5750,5753,5815,6027,6328,6373,6374,6376,6382,12776,12807}) do companion[id]=true end
-local function classNPC(id)
-    if companion[id] then return false end
+local function contains(ids,id)
+    for _,v in pairs(ids or {}) do if v==id then return true end end
+end
+local weaponMasters={2704,11865,11866,11867,11868,11869,11870,13084}
+local function trainingKind(id)
     local actual=safe(C_Trainer and C_Trainer.GetTrainerType)
-    if actual and Enum and Enum.TrainerType and (actual==Enum.TrainerType.Pet or actual==Enum.TrainerType.Tradeskills) then return false end
-    for _,npc in pairs(trainers()) do if id==npc then return true end end
-    local kind=Enum and Enum.TrainerType and Enum.TrainerType.Class
-    return kind~=nil and kind==actual
+    local types=Enum and Enum.TrainerType or {}
+    local function is(key) return actual~=nil and types[key]==actual end
+    local town=L.questModule("Townsfolk")
+    if is("Pet") or actual==3 then return "pet",true end
+    if not id then return end
+    if companion[id] then return "pet" end
+    if is("Weapon") or is("Weapons") or contains(weaponMasters,id)
+        or contains(town and safe(town.GetWeaponTrainers),id) then return "weapon" end
+    if is("Tradeskills") or is("Tradeskill") or actual==2 or safe(IsTradeskillTrainer) then return "profession" end
+    for _,ids in pairs(town and town.professionTrainers or {}) do
+        if contains(ids,id) then return "profession" end
+    end
+    if contains(trainers(),id) or is("Class") or is("General") or actual==0 then return "class" end
 end
 function L.nearestTrainer(s)
     if not (s and s.map and s.x and s.y) then return end
@@ -83,79 +95,148 @@ end
 local function rankOf(text)
     return tonumber(tostring(text or ""):match("%d+")) or 0
 end
-local function lessonKey(name,rank) return name.."#"..rankOf(rank) end
--- Both trainer signatures are in use. Never switch filters or buy training.
+local function lessonKey(name,rank)
+    return name.."#"..rankOf(rank)
+end
+-- Keep the original class key space for 0.8 saves. Non-class services
+-- never enter the class budget, level notifications or spellbook filter.
+local function catalog(db,kind)
+    db.training=db.training or {}
+    local c=db.training[kind]
+    if not c then c={known={},offers={},skip={}} db.training[kind]=c end
+    if kind=="class" then
+        db.lessons=db.lessons or {}
+        c.offers=nil
+        return c,db.lessons
+    end
+    return c,c.offers
+end
+function L.toggleLesson(db,kind,key)
+    local c=catalog(db,kind)
+    c.skip[key]=not c.skip[key] or nil
+end
+-- Read only visible services. Never change trainer filters or purchase.
 function L.readTrainer(db)
-    local guid=safe(UnitGUID,"npc")
-    local id=L.creature(guid)
-    if not id or not classNPC(id) then return end
-    local offers=db.lessons or {}
+    local id=L.creature(safe(UnitGUID,"npc"))
+    local kind,points=trainingKind(id)
+    if not kind then return end
+    local c,offers=catalog(db,kind)
     local n=safe(GetNumTrainerServices) or 0
-    for i=1,math.min(400,n) do
+    local count=0
+    local observed={}
+    local trainer=id and safe(UnitName,"npc")
+    for i=1,math.min(1000,n) do
         local name,rank,state,level,last=safe(GetTrainerServiceInfo,i)
         if rank=="available" or rank=="unavailable" or rank=="used" then
             rank,state=last,rank
         else
             level=safe(GetTrainerServiceLevelReq,i)
         end
-        if type(name)=="string" and name~="" and state~="header" then
-            local k=lessonKey(name,rank)
-            if state=="used" then offers[k]=nil
-            elseif (state=="available" or state=="unavailable") and type(level)=="number" and level>=0 then
-                local t=safe(C_TooltipInfo and C_TooltipInfo.GetTrainerService,i)
-                local spell=t and Enum and Enum.TooltipDataType and t.type==Enum.TooltipDataType.Spell and t.id or nil
-                offers[k]={name=name,rank=rankOf(rank),level=level,spell=spell,
-                    cost=safe(GetTrainerServiceCost,i),icon=safe(GetTrainerServiceIcon,i),
-                    npc=id,available=state=="available"}
+        if type(name)=="string" and name~="" and (state=="used" or state=="available" or state=="unavailable") then
+            local t=safe(C_TooltipInfo and C_TooltipInfo.GetTrainerService,i)
+            local spell
+            if t and Enum and Enum.TooltipDataType then
+                spell=safe(function() if t.type==Enum.TooltipDataType.Spell then return t.id end end)
             end
+            local skill,req=safe(GetTrainerServiceSkillReq,i)
+            local k=lessonKey(name,rank)
+            if kind~="class" then
+                -- Named ranks (e.g. Apprentice) may contain no digits.
+                k=k.."#"..tostring(rank or "")
+            end
+            local v={name=name,rank=rankOf(rank),rankText=type(rank)=="string" and rank~="" and rank or nil,
+                level=tonumber(level) or 0,spell=spell,skill=skill,skillRank=req,
+                cost=safe(GetTrainerServiceCost,i),points=points,icon=safe(GetTrainerServiceIcon,i),
+                npc=id,trainer=trainer,available=state=="available"}
+            observed[k]=true
+            if state=="used" then
+                c.known[k]=v
+                offers[k],c.skip[k]=nil,nil
+            else
+                c.known[k]=nil
+                offers[k]=v
+            end
+            count=count+1
         end
     end
-    db.lessons=offers
-    return id
+    -- A purchase can remove an available row when learned skills are
+    -- hidden. Keep its requirements, but stop quoting it as available.
+    local available=safe(GetTrainerServiceTypeFilter,"available")
+    if count>0 and available==true then
+        for key,v in pairs(offers) do
+            if v.npc==id and not observed[key] then v.available=false end
+        end
+    end
+    c.scanned=count>0 or nil
+    c.filtered=available==false or safe(GetTrainerServiceTypeFilter,"unavailable")==false
+    c.trainer=trainer
+    return id or true,kind
 end
 local function readBook()
-    local known,ranks,future={},{},{}
+    local known,ranks,future,learned={},{},{},{}
     local b=C_SpellBook
     local bank=Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player
-    if not (b and bank) then return known,ranks,future end
+    if not (b and bank) then return known,ranks,future,learned end
     for i=1,safe(b.GetNumSpellBookSkillLines) or 0 do
         local tab=safe(b.GetSpellBookSkillLineInfo,i)
         if tab and not tab.shouldHide and (tab.offSpecID or 0)==0 then
             for j=1,tab.numSpellBookItems or 0 do
-                local v=safe(b.GetSpellBookItemInfo,(tab.itemIndexOffset or 0)+j,bank)
+                local index=(tab.itemIndexOffset or 0)+j
+                local v=safe(b.GetSpellBookItemInfo,index,bank)
                 if v and v.name and v.spellID and not v.isOffSpec then
+                    local rank=rankOf(v.subName)
+                    if rank==0 and not v.subName and b.GetSpellBookItemName then
+                        local _,subtitle=safe(b.GetSpellBookItemName,index,bank)
+                        rank=rankOf(subtitle)
+                    end
                     if v.itemType==1 then
                         known[v.spellID]=true
-                        ranks[v.name]=math.max(ranks[v.name] or 0,rankOf(v.subName))
-                    elseif v.itemType==2 and not v.isPassive then future[v.spellID]=v end
+                        if not v.isPassive then
+                            learned[lessonKey(v.name,rank)]={name=v.name,rank=rank,spell=v.spellID,level=0,source="Spellbook"}
+                        end
+                        ranks[v.name]=math.max(ranks[v.name] or 0,rank)
+                    elseif v.itemType==2 and not v.isPassive then future[v.spellID]={name=v.name,rank=rank} end
                 end
             end
         end
     end
-    return known,ranks,future
+    return known,ranks,future,learned
 end
-function L.lessons(db,level)
-    local known,ranks,future=readBook()
+function L.lessons(db,level,kind)
+    kind=kind or "class"
+    local c,offers=catalog(db,kind)
+    local known,ranks,future,learned={},{},{},{}
+    if kind=="class" then known,ranks,future,learned=readBook() end
+    for k,v in pairs(c.known) do learned[k]=v end
     local _,class=safe(UnitClass,"player")
     local due,nextUp,seen,ids,listed={},{},{},{},{}
-    local function add(name,rank,id,req,cost,source,icon)
-        if not name or not req or req<0 or (id and (known[id] or ids[id] or safe(IsPlayerSpell,id))) then return end
-        if ranks[name] and ranks[name]>=rank then return end
-        local key=lessonKey(name,rank)
-        if seen[key] or (source=="Estimate" and listed[name] and (rank==0 or listed[name]==0)) then return end
+    local function add(name,rank,id,req,cost,source,icon,entry,k)
+        if not name or not req or req<0 then return end
+        local key=k or lessonKey(name,rank)
+        if kind=="class" then
+            if (id and (known[id] or safe(IsPlayerSpell,id))) or (ranks[name] and ranks[name]>=rank) then
+                if entry then learned[key]=entry end
+                return
+            end
+            if id and ids[id] then return end
+        end
+        if learned[key] or seen[key] or (source=="Estimate" and listed[name] and (rank==0 or listed[name]==0)) then return end
         listed[name]=math.min(listed[name] or rank,rank)
         seen[key]=true
         if id then ids[id]=true end
-        local list=req<=level and due or nextUp
-        list[#list+1]={level=req,name=name,rank=rank,cost=cost,source=source,spell=id,icon=icon}
+        local list=(req<=level or (kind~="class" and source=="Listed")) and due or nextUp
+        entry=entry or {}
+        list[#list+1]={level=req,name=name,rank=rank,cost=cost,source=source,spell=id,icon=icon,key=key,
+            skipped=c.skip[key],points=entry.points,skill=entry.skill,skillRank=entry.skillRank,
+            trainer=entry.trainer,rankText=entry.rankText}
     end
-    for _,entry in pairs(db.lessons or {}) do
-        add(entry.name,entry.rank,entry.spell,entry.level,entry.cost,entry.available and "Listed" or "Check requirements",entry.icon)
+    for k,entry in pairs(offers) do
+        add(entry.name,entry.rank,entry.spell,entry.level,entry.cost,entry.available and "Listed" or "Check requirements",entry.icon,entry,k)
     end
-    if C_Spell then
+    if kind=="class" and C_Spell then
         for id,v in pairs(future) do
             local req=safe(C_Spell.GetSpellLevelLearned,id)
-            if req and req>0 then add(v.name,rankOf(v.subName),id,req,nil,"Spellbook") end
+            if req and req>0 then add(v.name,v.rank,id,req,nil,"Spellbook") end
         end
         for _,id in ipairs(hints[class] or {}) do
             local name=safe(C_Spell.GetSpellName,id)
@@ -172,7 +253,10 @@ function L.lessons(db,level)
         return a.rank<b.rank
     end
     table.sort(due,order) table.sort(nextUp,order)
-    return due,nextUp
+    local trained={}
+    for _,v in pairs(learned) do trained[#trained+1]=v end
+    table.sort(trained,order)
+    return due,nextUp,trained,c
 end
 -- Older saved services may have only a localized name. Try that before
 -- falling back to the client's question mark icon.
@@ -214,7 +298,7 @@ function L.economy(s,steps,near,due)
     local budget=safe(GetMoney)
     local plan={money=budget,prices={},total=0}
     for _,v in ipairs(due) do
-        if v.source=="Listed" and type(v.cost)=="number" and v.cost>=0 then
+        if v.source=="Listed" and not v.skipped and not v.points and type(v.cost)=="number" and v.cost>=0 then
             plan.prices[#plan.prices+1]=v.cost
             plan.total=plan.total+v.cost
         end
@@ -280,9 +364,12 @@ L.registerTrainer=function(onVisit)
             if L.db.reminders~=false and not L.db.hidden then
                 local due=L.lessons(L.db,n)
                 local short={}
-                for i=#due,math.max(1,#due-2),-1 do
+                for i=#due,1,-1 do
                     local v=due[i]
-                    short[#short+1]=v.name..(v.rank>0 and " R"..v.rank or "")..(v.source=="Estimate" and " (est.)" or "")
+                    if not v.skipped then
+                        short[#short+1]=v.name..(v.rank>0 and " R"..v.rank or "")..(v.source=="Listed" and "" or " (?)")
+                        if #short==3 then break end
+                    end
                 end
                 local snapshot=L.scan()
                 local near=L.nearestTrainer(snapshot)
@@ -290,7 +377,7 @@ L.registerTrainer=function(onVisit)
                 if wallet then
                     local lowest
                     for _,v in ipairs(due) do
-                        if v.source=="Listed" and v.cost and v.cost>=0 then lowest=math.min(lowest or v.cost,v.cost) end
+                        if v.source=="Listed" and not v.skipped and v.cost and v.cost>=0 then lowest=math.min(lowest or v.cost,v.cost) end
                     end
                     if lowest and wallet<lowest then
                         short={"training budget · need "..L.lessonPrice(lowest-wallet).." more"}
@@ -301,7 +388,10 @@ L.registerTrainer=function(onVisit)
                 print("Lantern · Lv "..n.." · "..text..(near and (" · "..near.title.." · "..L.location(near)) or "").." · /lantern trainer")
             end
         end
-        if open and L.readTrainer(L.db) then onVisit() end
+        if open then
+            local id,kind=L.readTrainer(L.db)
+            if id then onVisit(kind,id) end
+        end
     end
     for _,event in ipairs({"PLAYER_LEVEL_UP","PLAYER_REGEN_ENABLED","TRAINER_SHOW","TRAINER_UPDATE",
         "TRAINER_SERVICE_INFO_NAME_UPDATE","TRAINER_CLOSED"}) do pcall(listener.RegisterEvent,listener,event) end

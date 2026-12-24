@@ -168,7 +168,7 @@ function CreateFrame() return {RegisterEvent=function()end,SetScript=function(_,
 function InCombatLockdown() return busy end
 C_Timer={After=function(_,fn) fn() end}
 L.scan=function() return s end
-L.registerTrainer(function() visit=true end)
+L.registerTrainer(function(kind) visit=kind end)
 local output=print
 print=function(t) alert=t end
 busy=true handle(nil,"PLAYER_LEVEL_UP",12)
@@ -182,9 +182,57 @@ print=output
 services[1][2]="used"
 book[3]={itemType=1,name="Health Funnel",spellID=755,subName="Rank 1"}
 guid=creature(5520,1) handle(nil,"TRAINER_SHOW")
-assert(not visit)
+assert(visit=="pet" and d.lessons["Health Funnel#1"])
+visit=nil
 guid=creature(400,1) handle(nil,"TRAINER_SHOW")
 assert(not visit)
 guid=creature(6,1) handle(nil,"TRAINER_UPDATE")
-assert(visit and not d.lessons["Health Funnel#1"] and #L.lessons(d,12)==0)
+assert(visit=="class" and not d.lessons["Health Funnel#1"] and #L.lessons(d,12)==0)
 print("PASS · friendly trainer, ranks, observed and estimated spells, deferred level alerts and learning")
+
+-- Cross-category isolation, both trainer signatures, filters, learned rows
+-- and per-character choices. No Questie or trainer NPC for Beast Training.
+local fresh={lessons={["Legacy#1"]={name="Legacy",rank=1,available=true,level=2,cost=200}}}
+local original=Questie
+Questie=nil
+local actual=0
+C_Trainer={GetTrainerType=function() return actual end}
+Enum.TrainerType={General=0,Tradeskills=2,Pet=3}
+function GetTrainerServiceTypeFilter(kind) return kind~="unavailable" end
+function GetTrainerServiceSkillReq(i) if i==1 and actual==2 then return "Alchemy",55 end end
+function SetTrainerServiceTypeFilter() error("must not change filters") end
+function BuyTrainerService() error("must not purchase") end
+local function read(npc,typeID,expected,rows)
+    guid=npc and creature(npc,1)
+    actual,services=typeID,rows
+    local id,kind=L.readTrainer(fresh)
+    assert(id==(npc or true) and kind==expected)
+    return L.lessons(fresh,12,kind)
+end
+local weapon=read(11865,0,"weapon",{{"Daggers","available",nil,0,""}})
+assert(#weapon==1 and weapon[1].name=="Daggers")
+local pet=read(nil,3,"pet",{{"Bite","available",nil,2,"Rank 1"}})
+assert(#pet==1 and pet[1].points and pet[1].cost==250)
+local prof,up,trained,cat=read(27,2,"profession",{
+    {"Minor Potion","available",nil,1,""},
+    {"Elixir","unavailable",nil,16,""},
+    {"Elixir","unavailable",nil,24,"Rank 2"},
+    {"Alchemy","used",nil,0,"Apprentice"},
+    {"Alchemy","used",nil,0,"Journeyman"},
+})
+assert(#prof==1 and prof[1].skill=="Alchemy" and prof[1].skillRank==55)
+assert(cat.filtered and #up==2 and #trained==2)
+L.toggleLesson(fresh,"profession",prof[1].key)
+assert(L.lessons(fresh,12,"profession")[1].skipped)
+assert(not L.lessons(fresh,12,"weapon")[1].skipped)
+local budget=L.economy({}, {},nil,{prof[1],pet[1]})
+assert(budget.total==250)
+assert(L.economy({}, {},nil,L.lessons(fresh,12,"profession")).total==0)
+prof,up,trained=read(27,2,"profession",{{"Minor Potion","used",nil,0,""}})
+assert(#prof==0 and #trained==3 and not next(cat.skip))
+local current,_,learned=read(4565,0,"class",{{"Another spell","available",nil,8,"Rank 1"}})
+assert(#current==2 and current[1].name=="Legacy" and #learned>=2)
+assert(#L.lessons(fresh,12,"pet")==1)
+assert(#L.lessons({},12,"profession")==0)
+Questie=original
+print("PASS · class migration, weapon masters, pet points, profession requirements, learned ranks and shopping isolation")
