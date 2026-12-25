@@ -92,7 +92,7 @@ function methods:SetScript(k,f) self.scripts[k]=f end
 function methods:Show()self.visible=true end
 function methods:Hide()self.visible=false end
 function methods:IsShown()return self.visible end
-function methods:GetWidth()return 1280 end
+function methods:GetWidth()return rawget(self,"w") or 1280 end
 function methods:GetStringWidth()
     local t=(rawget(self,"text") or ""):gsub("|T.-|t","@@")
     return #t*6
@@ -338,6 +338,7 @@ do
     assert(not initial)
     TomTom=nil
     assert(#findLabel("Pick up a quest")==1 and #findLabel("Find a yellow !")==1)
+    assert(#findLabel("Skip")==0 and #findLabel("Restore")==0)
     local function offer(id,name,x,kind,hard)
         pins[{data={Id=id,Type="available",Name=name,StarterType=kind,StarterInDungeon=hard,
             QuestData={name="Quest "..id,level=1}}}]={x=x,y=.5,instanceID=1}
@@ -392,7 +393,7 @@ do
     click("New zone")
     assert(pinMap==8 and #findLabel("Talk to Wayfinder")==1)
     periodic()
-    assert(pinMap==8 and #findLabel("Unpin")==1)
+    assert(pinMap==8 and #findLabel("Unpin")==1 and #findLabel("Skip")==0)
     display.scripts.OnEvent(display,"QUEST_ACCEPTED",21)
     assert(not pinMap and #findLabel("Pinned pickup")==0)
     modules.HBD.GetPlayerWorldPosition=nil
@@ -444,6 +445,30 @@ do
     periodic()
     size(250,108)
     print("PASS · long quest title and objective wrap above footer and shrink on a short step")
+end
+do
+    TomTom={AddWaypoint=function(_,map,x) initial=x return {} end,RemoveWaypoint=function() initial=nil end}
+    local skip=findLabel("Skip")[1].parent
+    local distance=findLabel("40 yd")[1]
+    assert(skip.anchor[1]=="RIGHT" and distance.anchor[4]+distance.w+5+skip.w==240)
+    assert(-skip.anchor[5]+skip.h/2<=display.h-28)
+    L.db.focus="11/do/1"
+    periodic()
+    click("Skip")
+    assert(not L.db.focus and L.db.later["11/do/1"]==time()+600)
+    assert(#findLabel("Kill Dark Neophyte")==1 and initial==.6)
+    click("Skip")
+    assert(#findLabel("Steps deferred")==1 and #findLabel("Skip")==0 and not initial)
+    click("Restore")
+    assert(not next(L.db.later) and #findLabel("Kill Dark Enforcer")==1 and initial==.51)
+    click("Skip")
+    local clock=time
+    time=val(clock()+600)
+    periodic()
+    assert(not next(L.db.later))
+    time=clock
+    TomTom=nil
+    print("PASS · compact Skip advances navigation, releases the lock, restores and expires")
 end
 -- Only the rendered distances change. The planner still receives the same yards.
 assert(#findLabel("40 yd")==1 and L.distanceText(100)=="100 yd")
@@ -964,7 +989,7 @@ do
     click("Ragefire Chasm")
     click("Dungeon entrance")
     size(250,108)
-    assert(#findLabel("Pinned stop")==1 and initial==.72)
+    assert(#findLabel("Pinned stop")==1 and initial==.72 and #findLabel("Skip")==0)
     periodic()
     assert(initial==.72)
     click("Unpin")

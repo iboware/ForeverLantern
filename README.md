@@ -2,9 +2,9 @@
 
 **A quest planner and leveling guide for WoW Forever.** Should you finish the hunt nearby or head back to town for a gear upgrade? Lantern uses your quest log, location and talents to suggest the next stop. It updates the route as you play.
 
-[![Download the in-game add-on for Windows and Linux](docs/images/download-addon.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.11.0/ForeverLantern-0.11.0-addon.zip)
+[![Download the in-game add-on for Windows and Linux](docs/images/download-addon.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.11.1/ForeverLantern-0.11.1-addon.zip)
 
-**0.11.0** · WoW Forever 1.60.1 · [Release notes and checksums](https://github.com/iboware/ForeverLantern/releases/tag/v0.11.0) · [Optional desktop builds](#optional-desktop-builds)
+**0.11.1** · WoW Forever 1.60.1 · [Release notes and checksums](https://github.com/iboware/ForeverLantern/releases/tag/v0.11.1) · [Optional desktop builds](#optional-desktop-builds)
 
 [Install](#start-here) · [Find a quest](#quest-finder) · [Choose a route](#plan-your-current-log) · [Leveling, dungeons and professions](#guides) · [Player guide](docs/player-guide.md) · [Build and test](#source-and-tests)
 
@@ -12,7 +12,7 @@
 
 The same add-on ZIP works on Windows and Linux. All route planning, reward comparisons and guides run in game without a desktop app or AI account.
 
-1. **Close WoW.** Extract the [add-on ZIP](https://github.com/iboware/ForeverLantern/releases/download/v0.11.0/ForeverLantern-0.11.0-addon.zip) into `_forever_/Interface/AddOns/`. Check for `ForeverLantern/ForeverLantern.toc` directly inside that folder.
+1. **Close WoW.** Extract the [add-on ZIP](https://github.com/iboware/ForeverLantern/releases/download/v0.11.1/ForeverLantern-0.11.1-addon.zip) into `_forever_/Interface/AddOns/`. Check for `ForeverLantern/ForeverLantern.toc` directly inside that folder.
 2. **Enable [Questie](https://www.curseforge.com/wow/addons/questie)** for WoW Forever. It supplies quest locations, pickups and drop rates. Without it, you can still track your log, but some steps will have no destination.
 3. **Choose an arrow in Menu → Navigation.** Lantern Native works on its own for direct bearings. [Shortest Path Forever](https://github.com/cjber/shortest-path-forever/releases/tag/v1.59.5) adds turns around terrain and known flight paths. Auto also recognizes Daylight SPF and TomTom.
 4. **Restart WoW fully** so it finds the new modules. Type `/lantern show` and select **Route** to see your itinerary.
@@ -27,7 +27,7 @@ The illustrations show an earlier layout. The card now includes a spyglass for s
 
 - **Want a custom arrow?** Open `/lantern nav`, choose **Lantern Native** and drag the preview. Set its color, size and opacity. Return Home to see distance, estimated time and objective progress. Choose **Daylight SPF** to keep your Daylight theme.
 - **Taking a detour?** Use **Pin** to keep a destination, then **Unpin** to return to the plan. Automatic waypoints start on. Use `/lantern pause` or `/lantern resume` to control them. You move your character and interact with the game yourself.
-- **Crowded spawn?** Open **Menu → Details → Later** to skip the step for ten minutes. Click a route step to lock it. **Restore** clears locks and deferrals.
+- **Crowded spawn?** Click **Skip** on the card to defer the current step for ten minutes. When no steps remain, **Restore** brings them back. You can also restore them from **Menu → Details**.
 - **Prefer metres?** Type `/lantern units metric` for metres and kilometres. Use `/lantern settings` to adjust scale, background and the combat counter.
 
 ## Quest Finder
@@ -95,7 +95,7 @@ The optional desktop companion adds ChatGPT to the guide. **The link starts off.
 
 ### Optional desktop builds
 
-[![Download the optional Windows x64 desktop companion](docs/images/download-windows.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.11.0/ForeverLantern-0.11.0-windows-x64.zip) [![Download the optional Linux x64 desktop companion](docs/images/download-linux.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.11.0/ForeverLantern-0.11.0-linux-x64.zip)
+[![Download the optional Windows x64 desktop companion](docs/images/download-windows.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.11.1/ForeverLantern-0.11.1-windows-x64.zip) [![Download the optional Linux x64 desktop companion](docs/images/download-linux.svg)](https://github.com/iboware/ForeverLantern/releases/download/v0.11.1/ForeverLantern-0.11.1-linux-x64.zip)
 
 Each desktop package includes the add-on. Read the [installation instructions, policy notes and data handling details](docs/companion.md) before enabling the link. Windows builds are unsigned. Linux capture requires X11 or XWayland.
 
