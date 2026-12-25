@@ -125,7 +125,16 @@ function CreateFrame(_,name)
     function f:SetScript(key,fn) self.scripts[key]=fn end
     function f:Show() self.shown=true end
     function f:Hide() self.shown=false end
-    function f:CreateFontString() return widget() end
+    function f:SetHeight(h) self.h=h end
+    function f:CreateFontString()
+        local t=widget()
+        function t:SetWidth(w) self.w=w end
+        function t:SetText(text) self.text=text end
+        function t:SetWordWrap(on) self.wrap=on end
+        function t:SetHeight(h) self.h=h end
+        function t:GetStringHeight() return 13*math.ceil(#self.text*6/self.w) end
+        return t
+    end
     function f:GetCenter() return 310,410 end
     function f:GetEffectiveScale() return 1 end
     function f:CreateLine()
@@ -151,6 +160,18 @@ local function tick() ticker.scripts.OnUpdate(ticker,.1) end
 tick()
 assert(canvas.shown)
 near(canvas.strokes[6].x,16)
+assert(canvas.h==84)
+local old=target.pin.name
+target.pin.name="Investigate the disappearance of Edward Heartweaver in the Ruins of Lordaeron"
+assert(L.navigate(target,s))
+tick()
+assert(canvas.task.wrap and canvas.task.text==target.pin.name)
+assert(canvas.h>84 and canvas.task.h>=canvas.task:GetStringHeight())
+near(canvas.strokes[6].x,16)
+target.pin.name=old
+assert(L.navigate(target,s))
+tick()
+assert(canvas.h==84)
 x=.59 tick()
 assert(canvas.shown and not canvas.strokes[10].shown)
 L.db.hidden=true tick() assert(not canvas.shown)

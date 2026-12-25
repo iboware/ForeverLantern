@@ -1,6 +1,6 @@
 # Forever Lantern player guide
 
-[Install the add-on](../README.md#start-here) · [Controls](#your-guide) · [Guides](#guides) · [Session](#session-performance) · [Next zones](#next-zones) · [Training](#training) · [Route planning](#plan-your-current-log) · [Gear](#class-and-specialization)
+[Install the add-on](../README.md#start-here) · [Controls](#your-guide) · [Quest Finder](#quest-finder) · [Guides](#guides) · [Session](#session-performance) · [Next zones](#next-zones) · [Training](#training) · [Route planning](#plan-your-current-log) · [Gear](#class-and-specialization)
 
 ## Map data and navigation
 
@@ -41,6 +41,18 @@ The native distance measures straight-line range to the goal. **Next** shows ran
 - Click **Yards** in Details or type `/lantern units metric` for metres and kilometres. Click **m / km** or type `/lantern units yards` to switch back. Lantern remembers each character’s choice. This changes only the display in Lantern. Other navigation add-ons have their own units.
 - Open **Settings** from Menu, Route, Details or Training, or type `/lantern settings`. **Back** returns to the previous panel. Adjust **Scale** and **Background** here. **Combat mini** reduces the guide to a single line during combat and restores the previous view afterwards. These settings are saved per character. `/lantern reset` restores the default layout, removes the lock and clears deferrals.
 - `/lantern stats` reports recorded turn-ins, quest XP and the last ten hand-ins. History begins at installation and is saved by WoW per character on logout or UI reload. There is no account-wide or Windows/Linux sync.
+
+## Quest Finder
+
+Open the spyglass on the compact card, **Menu → Quest Finder** or `/lantern search`. The initial list combines your quest log and saved quests. Type a partial name or an exact quest ID. For example, try `/lantern search A New Plague`. Press Enter to open a single match. With Questie enabled the search includes its catalog for your character. In its absence you can search your log and see saved titles.
+
+- **All**, **In log**, **Saved** and **Done** select the list. Use **Filter** to combine current zone, dungeon and within three levels of your character. Click **Show results**. **X** clears the search and filters.
+- Open a result to see status, quest ID, prerequisites and known follow-ups. **Do first** shows the next eligible step for a locked quest. Click a related quest for its details. **Back** returns to the previous view. **Save** and **Unsave** manage this character’s bookmarks.
+- Known drop rates, progress and locations apply to the current objective. Rewards belong to the selected quest. Accepted quests can show item choices and gear comparisons from the live log. Other quests may have only a Questie XP estimate.
+- **Navigate** pins one destination. **Follow chain** works toward the selected quest, including its prerequisites. **Prioritize** follows an already accepted quest through delivery. Manual pins take precedence. Clear them with **Unpin** before starting a chain. Automatic directions respect Pause and the selected navigation provider.
+- **Chain >** on the card or `/lantern chain` opens the goal. Choose **Stop following** or use `/lantern chain stop` to return to regular planning. Turning in the goal ends guidance. Picking a different mode, locking a step, Later, Restore and reset also end the chain.
+
+Lantern recalculates the next step from the current log. It checks all required parents and considers one eligible alternative where a single prerequisite suffices. Missing records, level limits, item starters, full logs and incomplete map data can prevent navigation. The client must confirm availability. You accept quests, choose rewards and move your character yourself.
 
 ## Guides
 
@@ -135,6 +147,8 @@ The initial plan uses direct distances and a running speed of 7 yards per second
 **Details → Travel** lists each leg of a mixed journey, including Hearthstone, boats, zeppelins and flights when Shortest Path Forever selects them. Bind location, cooldowns and available services depend on the provider. Lantern only considers a teleport from your current position. Missing intercontinental connections leave the remaining ETA unknown. You use the item or board the transport yourself.
 
 With **Learning** on, Lantern remembers up to 128 directed detours between nearby map cells for 30 minutes in memory. It uses measured terrain or continuous movement toward the active same-map destination outside combat. A fresh route from the provider takes priority. Pausing Learning stops collection and use. **Forget samples** clears the detours. No travel history is saved to disk.
+
+For item drops with a known estimate, the card shows progress and the rounded chance together, such as **4/10 · 35% drop**. Route shows the same chance beside the location. Timed quests keep their countdown on the card. Open **Details → Travel** for the estimated kills remaining and your observations.
 
 Lantern estimates work from the number of objectives left. When Questie supplies a drop percentage for the exact item and creature, it estimates the expected kills. Three missing items at 25% mean about 12 kills, assuming one item per successful drop. The baseline is 14 seconds per kill, with a higher allowance for difficult quests. Without a Questie rate or enough personal observations, Lantern uses a generic time per item. Travel and combat times, random drops, respawn delays and competition can all change the result.
 

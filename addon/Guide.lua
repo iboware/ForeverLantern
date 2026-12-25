@@ -11,7 +11,7 @@ local function angle(a,b,w,h)
     local octant = math.floor(math.atan2(x, -y)*4/math.pi+.5)%8
     return ({"N","NE","E","SE","S","SW","W","NW"})[octant+1]
 end
-function L.plan(s, db, current, now, previousPin)
+function L.plan(s, db, current, now, previousPin, priorityId)
     local steps, known = {}, {}
     -- Suggest a starter only for a genuinely empty log. A nonempty log may
     -- have no visible steps while loading, or after the player chose Later.
@@ -73,6 +73,13 @@ function L.plan(s, db, current, now, previousPin)
         if q.hard and kind~="turn" then reason="Group or dungeon quest" end
         local step={key=k,id=q.id,quest=q,index=i,objective=obj,title=q.title,kind=kind,label=label,detail=detail,
             pin=best, wait=wait, score=score, dist=d, why=reason, level=q.level}
+        if not routing and kind=="do" and best and best.item then
+            local _,chance,_,drops=L.personal(db,best,14)
+            if chance and chance>0 then
+                local left=math.max(1,(obj.numRequired or 1)-(obj.numFulfilled or 0))
+                step.chance,step.kills,step.drops=chance,left*100/chance,drops
+            end
+        end
         if d then step.heading=d<12 and "Here" or angle(s,best,s.w,s.h) end
         steps[#steps+1]=step
     end
@@ -94,6 +101,16 @@ function L.plan(s, db, current, now, previousPin)
     end
     for k,t in pairs(db.later) do if t<=now then db.later[k]=nil end end
     if db.focus and not known[db.focus] and (s.linked or not db.focus:find("/accept/")) then db.focus=nil end
+    -- Apply a chain preference for this scan only. Use the planner's normal
+    -- first-step lock so ETA and future hand-ins account for the detour.
+    if priorityId then
+        local best
+        for _,v in ipairs(steps) do
+            if v.id==priorityId and (not best or (v.pin and not best.pin) or
+                ((not v.pin)==(not best.pin) and v.score<best.score)) then best=v end
+        end
+        if best then db=setmetatable({focus=best.key},{__index=db}) end
+    end
     if routing then
         table.sort(steps,function(a,b)
             if db.focus==a.key then return db.focus~=b.key end

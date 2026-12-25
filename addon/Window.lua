@@ -109,7 +109,7 @@ local directory=page("menu",304,310)
 local routes=page("route",304,310)
 local info=page("details",304,310)
 local assist=page("assist",304,310)
-local renderNav
+local renderNav,showFinder,showQuest,renderFinder,renderQuest,searchInput
 local navPanel=page("navigation",304,310)
 local settings=page("settings",304,310)
 local chat=page("chat",350,256)
@@ -126,6 +126,7 @@ local function layout()
     local active=fighting and L.db and L.db.combatMini~=false and "combat" or view
     local pageInfo=pages[active]
     if active~="navigation" or fighting then L.navPreview(false) end
+    if searchInput and (active~="finder" or fighting) then searchInput:ClearFocus() end
     if edit and active~="chat" then edit:ClearFocus() end
     local expanded=active~="card" and active~="combat"
     dock:SetShown(expanded)
@@ -154,7 +155,9 @@ local function open(id,previous,change)
     if previous and p.restore then p.restore(previous.selection) end
     if change then change() end
     layout()
-    if id=="guides" then renderGuides(true)
+    if id=="finder" then renderFinder(not previous)
+    elseif id=="quest" then renderQuest(true)
+    elseif id=="guides" then renderGuides(true)
     elseif id=="route" then renderRoute(true)
     elseif id=="performance" then renderPerformance(true)
     elseif id=="gear" then renderGear(true)
@@ -213,6 +216,7 @@ local picks={
 }
 local function setMode(name)
     menu:Hide()
+    L.db.chainGoal=nil
     if name~=L.db.mode then
         L.db.mode=name
         L.db.focus=nil
@@ -228,6 +232,7 @@ for i,pick in ipairs(picks) do
 end
 local function modeButton(parent,x)
     local b=button(parent,x,6,74,"",function(self)
+        if parent==card and L.db.chainGoal then showQuest(L.db.chainGoal) return end
         if menu:IsShown() then menu:Hide() return end
         menu:ClearAllPoints()
         menu:SetPoint("TOPRIGHT",self,"BOTTOMRIGHT",0,-2)
@@ -239,7 +244,10 @@ local function modeButton(parent,x)
     end)
     b.label:SetWidth(59)
     for i=0,3 do rect(b,60+i,10+i,7-2*i,1,.45,.91,.80) end
-    tooltip(b,"Choose a plan","Four current-log plans and two pickup modes.")
+    tooltip(b,"Route plan",function()
+        if parent==card and L.db.chainGoal then return "Open the followed quest or stop following." end
+        return "Four current-log plans and two pickup modes."
+    end)
     return b
 end
 frame:SetScript("OnMouseDown",function() menu:Hide() end)
@@ -283,7 +291,7 @@ local function syncNavigation(v,s,db)
     if marked and not marked.automatic then return end
     if not db.autoPin then clearWaypoint() return end
     if not v or not v.pin or v.unreachable then
-        if (v and v.unreachable) or (not v and s.total==0 and s.linked) then clearWaypoint() end
+        if db.chainGoal or (v and v.unreachable) or (not v and s.total==0 and s.linked) then clearWaypoint() end
         return
     end
     local p=v.pin
@@ -344,6 +352,14 @@ local function describe(v)
     end
     return text,count or v.why
 end
+-- Use the selected source's blended rate. Rounding must not imply that
+-- a rare drop is impossible or that a very likely drop is guaranteed.
+local function dropLabel(v,compact)
+    local rate=v.chance
+    if v.kind~="do" or not v.kills or not rate or rate<=0 or rate>100 then return end
+    local value=rate<1 and "<1" or (rate>99 and rate<100) and ">99" or math.floor(rate+.5)
+    return value..(compact and "%" or "% drop")
+end
 local function bearing(v)
     if v.unreachable then return "No path" end
     if not v.pin then return "Check log" end
@@ -352,14 +368,55 @@ local function bearing(v)
     if v.heading and v.dist then return ("%s  %s"):format(v.heading,L.distanceText(v.dist)) end
     return v.pin.zone or "See map"
 end
-local title=line(card,10,6,151,22,gold,"GameFontNormal")
+local title=label(card,10,6,127,22,"GameFontNormal",gold)
+local findButton=button(card,140,6,23,"|TInterface\\Icons\\INV_Misc_Spyglass_03:17:17|t",function() showFinder("") end)
+tooltip(findButton,"Quest Finder","Search by quest name or ID. Browse prerequisites and saved quests.")
 local task=label(card,10,28,230,33,"GameFontHighlight",white)
 local countText=line(card,10,61,126,15,muted)
 local loc=line(card,138,61,102,15,teal)
 loc:SetJustifyH("RIGHT")
-local miniName=line(combat,9,5,141,20,white,"GameFontHighlight")
+local miniName=label(combat,9,5,141,20,"GameFontHighlight",white)
 local miniCount=line(combat,151,5,45,20,teal)
 miniCount:SetJustifyH("RIGHT")
+-- Keep the header controls and the top edge fixed. The text shares the
+-- original 55 units, borrowing unused space before the card grows.
+local actions=CreateFrame("Frame",nil,card)
+actions:SetSize(250,23)
+actions:SetPoint("BOTTOMLEFT",card,"BOTTOMLEFT",0,5)
+for _,f in ipairs({title,task,countText,loc,miniName}) do
+    f:SetWordWrap(true)
+    if f.SetNonSpaceWrap then f:SetNonSpaceWrap(true) end
+end
+local function fitCard()
+    local function measure(f)
+        f:SetHeight(0)
+        return math.ceil(f:GetStringHeight())
+    end
+    local function position(f,x,y,h)
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT",card,"TOPLEFT",x,-y)
+        f:SetHeight(h)
+    end
+    local heading=math.max(22,measure(title)+4)
+    local objective=math.max(55-heading,measure(task)+4)
+    local status=math.max(15,measure(countText)+2,measure(loc)+2)
+    local y=6+heading+objective
+    title:SetHeight(heading)
+    position(task,10,6+heading,objective)
+    position(countText,10,y,status)
+    position(loc,138,y,status)
+    local mini=math.max(20,measure(miniName)+2)
+    miniName:SetHeight(mini)
+    local function resize(id,h)
+        local page=pages[id]
+        if page.h==h then return end
+        page.h=h
+        page.panel:SetHeight(h)
+        if page.panel:IsShown() then frame:SetHeight(h) end
+    end
+    resize("card",y+status+32)
+    resize("combat",mini+10)
+end
 local function setNavigation(enabled)
     L.db.autoPin=enabled
     refresh()
@@ -376,7 +433,7 @@ end
 local function navError()
     print("Lantern · "..(L.navNotice() or "No directions available. Check Navigation settings or finish the active journey."))
 end
-local waypoint=button(card,10,80,36,"Pin",function(_,mouse)
+local waypoint=button(actions,10,0,36,"Pin",function(_,mouse)
     menu:Hide()
     if fighting or InCombatLockdown() then print("Lantern · Change guidance after combat.") return end
     if mouse=="RightButton" then
@@ -398,7 +455,7 @@ tooltip(waypoint,"Manual waypoint",function()
     local current=marked and (marked.title.."  ·  "..marked.location.."\n") or ""
     return current.."Pin holds a spot until you unpin, defer or finish the step. Right-click clears and pauses. Shift-click toggles automatic navigation."
 end)
-local navigation=button(card,49,80,48,"Pause",function()
+local navigation=button(actions,49,0,48,"Pause",function()
     if L.navMode()=="off" then open("navigation") return end
     menu:Hide()
     setNavigation(not L.db.autoPin)
@@ -411,13 +468,13 @@ end)
 local function showRoute()
     if view=="route" then compact() else open("route") end
 end
-button(card,100,80,40,"Route",showRoute)
-local training=button(card,143,80,57,"Train",openTraining)
+button(actions,100,0,40,"Route",showRoute)
+local training=button(actions,143,0,57,"Train",openTraining)
 local countLevel,countReady,countCheck
 tooltip(training,"Training",function()
     return ("%d class ranks listed at your last visit. %d more to verify. Open a trainer with all filters visible to refresh."):format(countReady or 0,countCheck or 0)
 end)
-local more=button(card,203,80,37,"Menu",function() open("menu") end)
+local more=button(actions,203,0,37,"Menu",function() open("menu") end)
 tooltip(more,"Menu","Step details, guides, training, gear, session and settings.")
 local function countSuffix(ready,check)
     if ready>0 then return " "..(ready>99 and "99+" or ready) end
@@ -439,6 +496,7 @@ local function renderTrainingCount()
     training.label:SetTextColor(unpack(visible and suffix~="" and gold or teal))
 end
 local function emptyGuide()
+    if steps and steps.chainHint then return steps.chainHint,"Chain > to review" end
     if next(L.db.later) then return "Steps deferred","Menu > Details" end
     if state.total==0 then return "Pick up a quest","Find a yellow !" end
     return "No open steps","Try Solo or Explore"
@@ -469,7 +527,7 @@ end
 local function renderCard()
     renderTrainingCount()
     countText:SetTextColor(unpack(muted))
-    cardMode.label:SetText(L.db.mode)
+    cardMode.label:SetText(L.db.chainGoal and "Chain >" or L.db.mode)
     routeMode.label:SetText(L.db.mode)
     waypoint.label:SetText(marked and not marked.automatic and "Unpin" or "Pin")
     navigation.label:SetText(L.navMode()=="off" and "Nav off" or L.db.autoPin and "Pause" or "Resume")
@@ -491,7 +549,13 @@ local function renderCard()
         local text,amount,short=describe(first)
         title:SetText(first.title)
         task:SetText(text)
-        countText:SetText((L.db.focus==first.key and "Locked · " or "")..(amount or ""))
+        local locked=L.db.focus==first.key
+        local rate=dropLabel(first,locked)
+        if rate then
+            local count=progress(first.objective)
+            amount=count and not text:find(count,1,true) and (count.." · "..rate) or rate
+        end
+        countText:SetText((locked and "Locked · " or "")..(amount or ""))
         loc:SetText(bearing(first))
         miniName:SetText(short or (first.kind=="do" and text) or (first.pin and first.pin.name) or first.title)
         miniCount:SetText(progress(first.objective) or first.label)
@@ -505,6 +569,7 @@ local function renderCard()
         miniName:SetText("Lantern")
         miniCount:SetText("—")
     end
+    fitCard()
 end
 
 -- Shared geometry for the three drill-down views. Only the list scrolls.
@@ -661,7 +726,7 @@ local function focusStep(v)
             if step.id==v.id and step.kind=="do" then v=step break end
         end
     end
-    if not v.forecast then L.db.focus=v.key compact() refresh() end
+    if not v.forecast then L.db.chainGoal=nil L.db.focus=v.key compact() refresh() end
 end
 local function quantity(n,noun)
     return n.." "..noun..(n==1 and "" or "s")
@@ -781,6 +846,292 @@ local function pinGuide(v)
     if mark(v) then compact() refresh()
     else navError() end
 end
+-- Two views share the normal Back stack. Search state stays local to the
+-- panel. Only saved quest titles and a chosen chain goal survive logout.
+do
+    local panel=page("finder",304,310)
+    local detail=page("quest",304,310)
+    local list=panelList(panel,100,172)
+    local rows=panelList(detail,39,231)
+    local query,scope,filters,part="", "All",{},1
+    local selected,job,results,loaded,filtering,signature,enterPending
+    local pageSize=8
+    local scopes={}
+    local run,draw
+    local function header(p,name)
+        button(p,10,7,52,"< Back",goBack)
+        line(p,70,7,137,23,gold,"GameFontNormal"):SetText(name)
+        rect(p,10,35,284,1,.19,.28,.31)
+        rect(p,10,274,284,1,.19,.28,.31)
+    end
+    header(panel,"QUEST FINDER")
+    header(detail,"QUEST")
+    pages.quest.save=function() return selected end
+    pages.quest.restore=function(id) selected=id end
+    showQuest=function(id)
+        if not L.finderChain then showFinder("") return end
+        open("quest",nil,function() selected=id end)
+    end
+    local function favorite(id) return L.db.savedQuests and L.db.savedQuests[id] end
+    local function result(id)
+        searchInput:ClearFocus()
+        showQuest(id)
+    end
+    local function color(v)
+        return v.status=="Done" and muted or v.active and green or v.status=="Pick up" and teal or gold
+    end
+    local function questRow(target,a,v,note)
+        target.row({title=v.title,value=v.status,valueColor=color(v),accent=color(v),
+            sub=note or L.finderMeta(a,v),action=result,step=v.id})
+    end
+    rect(panel,10,41,252,25,.08,.14,.17)
+    searchInput=CreateFrame("EditBox",nil,panel)
+    searchInput:SetPoint("TOPLEFT",panel,"TOPLEFT",16,-41)
+    searchInput:SetSize(239,25)
+    searchInput:SetAutoFocus(false)
+    searchInput:SetMaxBytes(100)
+    searchInput:SetFontObject("GameFontHighlight")
+    local placeholder=line(panel,16,41,230,25,muted)
+    placeholder:SetText("Quest name or ID")
+    local reset=button(panel,267,42,27,"X",function() showFinder("") end)
+    tooltip(reset,"Clear search","Reset the query and all filters.")
+    local followed=button(panel,210,7,84,"My chain",function()
+        if L.db.chainGoal then showQuest(L.db.chainGoal) end
+    end)
+    for i,name in ipairs({"All","In log","Saved","Done"}) do
+        local key=name
+        local b=button(panel,10+(i-1)*57,72,53,key,function()
+            scope=key filtering=false part=1 run(true)
+        end)
+        b.bar=rect(b,0,21,53,2,.81,.56,.22)
+        b.bar:SetDrawLayer("BORDER")
+        scopes[key]=b
+    end
+    local filter=button(panel,238,72,56,"Filter",function()
+        searchInput:ClearFocus()
+        filtering=not filtering
+        run(true)
+    end)
+    local summary=line(panel,10,280,146,23,muted)
+    local prev=button(panel,158,280,65,"Previous",function() part=math.max(1,part-1) draw(true) end)
+    local nextPage=button(panel,229,280,65,"Next >",function() part=part+1 draw(true) end)
+    local apply=button(panel,158,280,136,"Show results",function() filtering=false run(true) end)
+    local options={{"level","Within 3 levels"},{"zone","Current zone"},{"dungeon","Dungeon quests"}}
+    local function toggle(key)
+        filters[key]=not filters[key] or nil
+        part=1 draw(false)
+    end
+    draw=function(resetScroll)
+        if view~="finder" then return end
+        followed:SetShown(L.db.chainGoal~=nil)
+        placeholder:SetShown(query=="")
+        for key,b in pairs(scopes) do b.bar:SetShown(scope==key) end
+        filter.label:SetText(next(filters) and "Filter +" or "Filter")
+        prev:Hide() nextPage:Hide() apply:SetShown(filtering)
+        if filtering then
+            for _,opt in ipairs(options) do
+                local on=filters[opt[1]]
+                list.row({title=opt[2],value=on and "On" or "Off",valueColor=on and teal or muted,
+                    accent=on and teal or muted,action=toggle,step=opt[1]})
+            end
+            summary:SetText("Combine filters")
+        elseif not results then
+            summary:SetText("Searching…")
+        else
+            local a=L.atlas(state)
+            local total=#results
+            local pages=math.max(1,math.ceil(total/pageSize))
+            part=math.min(part,pages)
+            prev:SetShown(part>1) nextPage:SetShown(part<pages)
+            local start=(part-1)*pageSize+1
+            for i=start,math.min(start+pageSize-1,total) do
+                local r=results[i]
+                local v=L.guideQuest(a,r.id)
+                if v then questRow(list,a,v)
+                else list.row({title=r.name,sub="#"..r.id,value="Unavailable",accent=muted,action=result,step=r.id}) end
+            end
+            local blank=query=="" and scope=="All" and not next(filters)
+            if total==0 then
+                local empty=scope=="Saved" and "Save quests from their details." or
+                    blank and "Type a quest name or ID." or "Try a shorter name or clear filters."
+                list.row({title=blank and "Find a quest" or "No matches",sub=empty})
+            end
+            if not loaded then list.row({title="Quest log only",sub="Enable Questie to search all quests."}) end
+            summary:SetText(blank and "In log & saved" or pages>1 and
+                ("%d–%d of %d"):format(start,math.min(start+pageSize-1,total),total) or quantity(total,"result"))
+        end
+        list.finish(resetScroll)
+    end
+    local function advance()
+        if not job or view~="finder" or fighting or InCombatLockdown() then return end
+        local ok,value,indexed=coroutine.resume(job)
+        if coroutine.status(job)=="dead" then
+            job=nil
+            results,loaded=ok and value or {},indexed
+            draw(false)
+            if not ok then summary:SetText("Search unavailable")
+            elseif enterPending and #results==1 then result(results[1].id) end
+            enterPending=nil
+        end
+    end
+    local function key()
+        local log={}
+        for id,q in pairs(state.quests) do if not q.offer then log[#log+1]=id end end
+        table.sort(log)
+        local a=L.atlas(state)
+        return table.concat(log,",").."|"..tostring(state.map).."|"..state.level.."|"..tostring(a.db and a.db.QuestPointers)
+    end
+    run=function(resetScroll)
+        if not state or view~="finder" then return end
+        signature=key()
+        job,results,enterPending=nil,nil,nil
+        if not filtering then job=L.finderSearch(state,L.db,query,scope,filters) end
+        draw(resetScroll)
+        advance()
+    end
+    panel:SetScript("OnUpdate",function()
+        if not job or fighting or InCombatLockdown() then return end
+        -- Warm title lookups are cheap. Bound both elapsed work and batch count.
+        local start=debugprofilestop and debugprofilestop()
+        for i=1,8 do
+            advance()
+            if not job or not start or debugprofilestop()-start>=1.5 then break end
+        end
+    end)
+    panel:SetScript("OnHide",function() job=nil searchInput:ClearFocus() end)
+    renderFinder=function(resetScroll)
+        if not state then return end
+        if resetScroll or key()~=signature or (not filtering and not results and not job) then run(resetScroll)
+        elseif not job then draw(false) end
+    end
+    showFinder=function(text)
+        if not L.finderSearch then
+            print("Lantern · Restart WoW fully to load Quest Finder.")
+            return
+        end
+        query,scope,filters,part,filtering=text or "","All",{},1,false
+        searchInput:SetText(query)
+        open("finder")
+        if not fighting then searchInput:SetFocus() end
+    end
+    searchInput:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
+    searchInput:SetScript("OnEnterPressed",function(self)
+        self:ClearFocus()
+        if job then enterPending=true
+        elseif results and #results==1 then result(results[1].id) end
+    end)
+    searchInput:SetScript("OnTextChanged",function(self,user)
+        if not user then return end
+        query=self:GetText()
+        part,filtering=1,false
+        run(true)
+    end)
+
+    local save=button(detail,210,7,84,"Save",function()
+        local db=L.db
+        db.savedQuests=db.savedQuests or {}
+        local v=L.guideQuest(L.atlas(state),selected)
+        if favorite(selected) then db.savedQuests[selected]=nil
+        elseif v then db.savedQuests[selected]=v.title end
+        signature=nil
+        renderQuest(false)
+    end)
+    local function get()
+        local chain=L.finderChain(state,selected)
+        if not chain then return end
+        local step,why=L.finderStep(state,chain.action,steps)
+        return chain,step,why
+    end
+    local navigate=button(detail,10,280,135,"Navigate",function()
+        local _,step=get()
+        if step and step.pin and not step.unreachable then
+            local caption=describe(step)
+            pinGuide({id=step.id,key=step.key,title=step.title,index=step.index,kind=step.kind,
+                pin=step.pin,dist=step.dist,caption=caption,pickup=step.kind=="accept" and step.pin.name})
+        end
+    end)
+    local follow=button(detail,151,280,143,"Follow chain",function()
+        if fighting or InCombatLockdown() then return end
+        if L.db.chainGoal==selected then L.db.chainGoal=nil
+        else
+            local chain,step=get()
+            if not chain or not step then return end
+            if marked and not marked.automatic then print("Lantern · Unpin your current location first.") return end
+            L.db.chainGoal=selected
+            L.db.focus=nil
+        end
+        chosen=nil compact() refresh()
+    end)
+    local findMore=button(detail,10,280,135,"Find quest",function() showFinder("") end)
+    renderQuest=function(resetScroll)
+        if not state or not selected then return end
+        local chain,step,why=get()
+        local tracked=L.db.chainGoal==selected
+        local canPin=step and step.pin and not step.unreachable and L.navMode()~="off"
+        navigate:SetShown(not not canPin)
+        findMore:SetShown(not canPin)
+        follow:SetShown(tracked or step~=nil)
+        follow.label:SetText(tracked and "Stop following" or chain and chain.root.active and "Prioritize" or "Follow chain")
+        save:SetShown(chain~=nil or not not favorite(selected))
+        save.label:SetText(favorite(selected) and "Unsave" or "Save")
+        if not chain then
+            rows.row({title=favorite(selected) or ("Quest #"..selected),sub="No current data. Check Questie."})
+            rows.finish(resetScroll)
+            return
+        end
+        local a=L.atlas(state)
+        local v=chain.root
+        rows.row({title=v.title,sub=L.finderMeta(a,v),value=v.status,accent=color(v),valueColor=color(v)})
+        if chain.action and chain.action~=v then
+            local parent=chain.action
+            rows.section("DO FIRST")
+            questRow(rows,a,parent)
+        end
+        if step then
+            local text=describe(step)
+            local pin=step.pin
+            local rate=dropLabel(step)
+            local info=step.unreachable and "No route" or pin and L.location(step) or why
+            if rate then
+                local source=pin and pin.name and (pin.name.." · ") or ""
+                info=source..rate.." · "..(info or "")
+            end
+            rows.row({title=text,value=progress(step.objective),sub=info,accent=green})
+        elseif why or chain.reason then rows.row({title=why or chain.reason,accent=gold}) end
+        if v.active and not v.logged.ready then
+            for i,o in ipairs(v.logged.objectives or {}) do
+                if (not step or step.index~=i) and o.text and o.text~="" then
+                    rows.row({title=o.text,accent=o.finished and green or muted})
+                end
+            end
+        end
+        local reward=L.finderReward(v)
+        if reward and (reward.xp or reward.best or (reward.items and #reward.items>0)) then
+            rows.section("REWARDS",reward.xp and xpText(reward))
+            for _,item in ipairs(reward.items or {}) do
+                local score=item.points and ("%+.1f pts"):format(item.points) or item.delta and ("%+d ilvl"):format(item.delta)
+                rows.row({title=item.name or "Item",icon=item.icon,sub=item.choice and "Choice" or "Guaranteed",
+                    value=score,accent=item==reward.best and green or muted})
+            end
+        end
+        if #chain.parents>0 then
+            local heading=false
+            for _,entry in ipairs(chain.parents) do
+                local p=entry.quest
+                if p~=chain.action then
+                    if not heading then rows.section("REQUIRES") heading=true end
+                    questRow(rows,a,p,entry.alternative and "Alternative" or nil)
+                end
+            end
+        end
+        if #chain.following>0 then
+            rows.section("FOLLOW-UP")
+            for _,p in ipairs(chain.following) do questRow(rows,a,p) end
+        end
+        rows.finish(resetScroll)
+    end
+end
+
 do
     local panel=page("guides",304,310)
     local list=panelList(panel,39,234)
@@ -1013,6 +1364,9 @@ do
             eta:SetText(duration(totals.mapped>0 and totals.seconds or nil))
             hint:SetText(("%d/%d · %s"):format(totals.measured,totals.mapped,
                 totals.unknown>0 and (totals.unknown.." unplaced") or quantity(totals.flights,"flight")))
+        elseif L.db.chainGoal then
+            header:SetText("Following a quest chain")
+            hint:SetText("/lantern chain")
         elseif steps.pickups then
             header:SetText("Nearby quest · Empty quest log")
             hint:SetText(L.db.mode.." resumes")
@@ -1038,6 +1392,8 @@ do
             else text=v.detail or text end
             local travel=v.unreachable and "No path" or v.trip and (v.trip.learned and "Learned detour" or
                 v.trip.mode=="Walk" and v.trip.terrain and "Terrain" or v.trip.via~="" and v.trip.via or v.trip.mode)
+            local rate=dropLabel(v)
+            if rate then place=rate.." · "..place end
             if v.quest.expires then place=timerText(v).."\n"..place end
             local color=i==1 and teal or v.kind=="turn" and gold or white
             local action=v.forecast and "Preview · Click to lock the next objective." or "Click to lock this step."
@@ -1116,15 +1472,16 @@ do
     rect(info,10,246,284,1,.19,.28,.31)
     local lock=button(info,10,253,65,"Lock",function()
         if first then
+            L.db.chainGoal=nil
             if L.db.focus==first.key then L.db.focus=nil else L.db.focus=first.key end
             compact() refresh()
         end
     end)
     button(info,81,253,65,"Later",function()
-        if first then L.db.later[first.key]=time()+600 L.db.focus=nil chosen=nil compact() refresh() end
+        if first then L.db.chainGoal=nil L.db.later[first.key]=time()+600 L.db.focus=nil chosen=nil compact() refresh() end
     end)
     button(info,152,253,72,"Restore",function()
-        L.db.later={} L.db.focus=nil chosen=nil compact() refresh()
+        L.db.chainGoal=nil L.db.later={} L.db.focus=nil chosen=nil compact() refresh()
     end)
     button(info,230,253,64,"Log",function()
         if first and first.kind~="accept" and QuestMapFrame_OpenToQuestDetails then
@@ -1551,11 +1908,12 @@ do
             end)
         end
     end
-    links(43,"QUESTS",{{"Details","details"},{"Next zones","next"},{"Level 1-60","leveling"},{"Dungeons","dungeons"}})
-    links(130,"CHARACTER",{{"Professions","professions"},{"Gear","gear"},{"Session","performance"},{"Navigation","navigation"}})
+    button(directory,10,41,284,"Quest Finder",function() showFinder("") end)
+    links(67,"QUESTS",{{"Details","details"},{"Next zones","next"},{"Level 1-60","leveling"},{"Dungeons","dungeons"}})
+    links(154,"CHARACTER",{{"Professions","professions"},{"Gear","gear"},{"Session","performance"},{"Navigation","navigation"}})
     button(directory,10,275,284,"Hide Lantern",hide)
-    label(directory,10,215,284,58,"GameFontHighlightSmall",muted):SetText(
-        "Details has Lock, Later and Restore. Training shows skills and prices from your trainers. Use Home to return to the compact card.")
+    label(directory,10,237,284,33,"GameFontHighlightSmall",muted):SetText(
+        "Details has Lock, Later and Restore. Home returns to your current step.")
 end
 back(chat,"ASK AI")
 local chatBody=CreateFrame("Frame",nil,chat)
@@ -1630,8 +1988,12 @@ local function update()
     state=L.scan()
     local db=L.db
     L.watchObjectives(state)
-    steps=L.plan(state,db,chosen,time(),chosen and first and first.pin)
-    steps=L.followChapter(state,steps,db)
+    local previous=chosen and first and first.pin
+    steps=db.chainGoal and L.chainRoute and L.chainRoute(state,db,chosen,time(),previous)
+    if not steps then
+        steps=L.plan(state,db,chosen,time(),previous)
+        steps=L.followChapter(state,steps,db)
+    end
     first=steps[1]
     chosen=first and first.key
     syncNavigation(first,state,db)
@@ -1640,7 +2002,9 @@ local function update()
     else L.trackETA(state,first) end
     if chosen then db.previous=chosen end
     renderCard()
-    if view=="guides" then renderGuides(false)
+    if view=="finder" then renderFinder(false)
+    elseif view=="quest" then renderQuest(false)
+    elseif view=="guides" then renderGuides(false)
     elseif view=="route" then renderRoute(false)
     elseif view=="performance" then renderPerformance(false)
     elseif view=="gear" then renderGear(false)
@@ -1742,6 +2106,7 @@ frame:SetScript("OnEvent",function(_,event,...)
         pcall(L.equippedReward,L.db,...)
     elseif L.db and event=="QUEST_TURNED_IN" then
         local id,gain=...
+        if id==L.db.chainGoal then L.db.chainGoal=nil end
         local turns=L.db.turns
         L.progress(L.db,event,id,gain,time())
         if turns~=L.db.turns then
@@ -1786,7 +2151,7 @@ SlashCmdList.FOREVERLANTERN=function(text)
         clearWaypoint()
         L.db.position=nil L.db.scale=nil L.db.opacity=nil L.db.combatMini=nil
         appearance() compact()
-        L.db.later={} L.db.focus=nil chosen=nil
+        L.db.chainGoal=nil L.db.later={} L.db.focus=nil chosen=nil
     end
     refresh()
     local pick=text:lower():match("^spec%s*(.*)$")
@@ -1822,6 +2187,10 @@ SlashCmdList.FOREVERLANTERN=function(text)
         openTraining()
     elseif text=="settings" or text=="learning" then open("settings")
     elseif text=="menu" then open("menu")
+    elseif text=="search" or text:match("^search%s") then showFinder(text:sub(7):match("^%s*(.*)"))
+    elseif text=="chain" then
+        if L.db.chainGoal then showQuest(L.db.chainGoal) else showFinder("") end
+    elseif text=="chain stop" then L.db.chainGoal=nil compact() refresh()
     elseif text=="nav" or text=="navigation" then open("navigation")
     elseif text:match("^nav%s") then
         local key=text:match("^nav%s+(%S+)$")
@@ -1831,6 +2200,7 @@ SlashCmdList.FOREVERLANTERN=function(text)
         print("Lantern · /lantern nav auto, native, daylight, spf, tomtom or off.")
     elseif text=="chat" and linked then open("chat")
     elseif text=="help" then
+        print("Lantern · /lantern search [name or ID] finds quests. /lantern chain shows your goal. /lantern chain stop ends guidance.")
         print("Lantern · /lantern fastest, xp, items or balanced plans the current log. /lantern route displays every step.")
         print("/lantern leveling for 1-60, /lantern dungeons for prep, /lantern professions for skill guides.")
         print("/lantern gear for preferences. /lantern performance for XP per hour, activity and ETA errors.")
