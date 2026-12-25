@@ -344,6 +344,14 @@ local function describe(v)
     end
     return text,count or v.why
 end
+-- Use the selected source's blended rate. Rounding must not imply that
+-- a rare drop is impossible or that a very likely drop is guaranteed.
+local function dropLabel(v,compact)
+    local rate=v.chance
+    if v.kind~="do" or not v.kills or not rate or rate<=0 or rate>100 then return end
+    local value=rate<1 and "<1" or (rate>99 and rate<100) and ">99" or math.floor(rate+.5)
+    return value..(compact and "%" or "% drop")
+end
 local function bearing(v)
     if v.unreachable then return "No path" end
     if not v.pin then return "Check log" end
@@ -491,7 +499,13 @@ local function renderCard()
         local text,amount,short=describe(first)
         title:SetText(first.title)
         task:SetText(text)
-        countText:SetText((L.db.focus==first.key and "Locked · " or "")..(amount or ""))
+        local locked=L.db.focus==first.key
+        local rate=dropLabel(first,locked)
+        if rate then
+            local count=progress(first.objective)
+            amount=count and not text:find(count,1,true) and (count.." · "..rate) or rate
+        end
+        countText:SetText((locked and "Locked · " or "")..(amount or ""))
         loc:SetText(bearing(first))
         miniName:SetText(short or (first.kind=="do" and text) or (first.pin and first.pin.name) or first.title)
         miniCount:SetText(progress(first.objective) or first.label)
@@ -1038,6 +1052,8 @@ do
             else text=v.detail or text end
             local travel=v.unreachable and "No path" or v.trip and (v.trip.learned and "Learned detour" or
                 v.trip.mode=="Walk" and v.trip.terrain and "Terrain" or v.trip.via~="" and v.trip.via or v.trip.mode)
+            local rate=dropLabel(v)
+            if rate then place=rate.." · "..place end
             if v.quest.expires then place=timerText(v).."\n"..place end
             local color=i==1 and teal or v.kind=="turn" and gold or white
             local action=v.forecast and "Preview · Click to lock the next objective." or "Click to lock this step."

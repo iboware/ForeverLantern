@@ -170,6 +170,47 @@ local command=SlashCmdList.FOREVERLANTERN
 size(250,108)
 assert(L.db.autoPin and #findLabel("Pause")==1)
 local scan,objectives=L.scan,C_QuestLog.GetQuestObjectives
+do
+    local oldDB=modules.QuestieDB
+    local chance=35.2
+    modules.QuestieDB={GetItemDroprate=function(item,npc)
+        if item==20 and npc==55 then return {chance} end
+    end}
+    ready=false
+    C_QuestLog.GetQuestObjectives=val({{type="item",text="Wolf hide: 4/10",numFulfilled=4,numRequired=10}})
+    command("compact")
+    size(250,108)
+    assert(#findLabel("4/10 · 35% drop")==1 and #findLabel("kills")==0)
+    assert(#findLabel("Wolf hide")==1 and #findLabel("Here")==1)
+    click("Route")
+    assert(#findLabel("35% drop · 50.2, 50.0")==1)
+    click("Wolf hide")
+    assert(#findLabel("Locked · 4/10 · 35%")==1)
+    L.db.focus=nil
+    command("details")
+    assert(#findLabel("35.2% drop · ~17.0 kills")==1)
+    command("compact")
+    C_QuestLog.GetQuestTimers=function() return {{questID=7,questTimer=600}} end
+    periodic()
+    sessionTicker()
+    assert(#findLabel("10:00 left")==1 and #findLabel("% drop")==0)
+    C_QuestLog.GetQuestTimers=nil
+    for _,pair in ipairs({{.1,"<1%"},{99.9,">99%"},{100,"100%"}}) do
+        chance=pair[1]
+        periodic()
+        assert(#findLabel("4/10 · "..pair[2].." drop")==1)
+    end
+    chance=nil
+    periodic()
+    assert(#findLabel("4/10")==1 and #findLabel("% drop")==0)
+    chance=35.2
+    ready=true
+    periodic()
+    assert(#findLabel("% drop")==0 and #findLabel("Ready to deliver")==1)
+    C_QuestLog.GetQuestObjectives=objectives
+    modules.QuestieDB=oldDB
+    print("PASS · compact drop percentage, route, detailed estimate, rare, unknown and turn-in cases")
+end
 -- Empty log on a new character, then the first acceptance. Exercise the
 -- Questie adapter, planner and compact card together with the real ticker.
 do

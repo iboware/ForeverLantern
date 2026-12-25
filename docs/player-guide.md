@@ -136,6 +136,8 @@ The initial plan uses direct distances and a running speed of 7 yards per second
 
 With **Learning** on, Lantern remembers up to 128 directed detours between nearby map cells for 30 minutes in memory. It uses measured terrain or continuous movement toward the active same-map destination outside combat. A fresh route from the provider takes priority. Pausing Learning stops collection and use. **Forget samples** clears the detours. No travel history is saved to disk.
 
+For item drops with a known estimate, the card shows progress and the rounded chance together, such as **4/10 · 35% drop**. Route shows the same chance beside the location. Timed quests keep their countdown on the card. Open **Details → Travel** for the estimated kills remaining and your observations.
+
 Lantern estimates work from the number of objectives left. When Questie supplies a drop percentage for the exact item and creature, it estimates the expected kills. Three missing items at 25% mean about 12 kills, assuming one item per successful drop. The baseline is 14 seconds per kill, with a higher allowance for difficult quests. Without a Questie rate or enough personal observations, Lantern uses a generic time per item. Travel and combat times, random drops, respawn delays and competition can all change the result.
 
 ### Class and specialization
