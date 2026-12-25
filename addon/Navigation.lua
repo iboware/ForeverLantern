@@ -204,7 +204,9 @@ local function place()
     canvas:SetAlpha((d.navOpacity or 100)/100)
     if d.navX and d.navY then
         local ratio=UIParent:GetEffectiveScale()/canvas:GetEffectiveScale()
-        canvas:SetPoint("CENTER",UIParent,"BOTTOMLEFT",d.navX*ratio,d.navY*ratio)
+        -- Saved positions are the center of the original 84-unit preview.
+        -- Anchor the top so wrapping a caption never moves the arrow.
+        canvas:SetPoint("TOP",UIParent,"BOTTOMLEFT",d.navX*ratio,d.navY*ratio+42)
     else canvas:SetPoint("TOP",UIParent,"TOP",0,-60) end
 end
 local shapes={
@@ -213,7 +215,7 @@ local shapes={
 }
 local function create()
     canvas=CreateFrame("Frame","ForeverLanternDirection",UIParent)
-    canvas:SetSize(216,84)
+    canvas:SetSize(280,84)
     canvas:SetClampedToScreen(true)
     canvas:SetMovable(true)
     canvas:RegisterForDrag("LeftButton")
@@ -245,6 +247,10 @@ local function create()
     end
     canvas.distance=caption(-46,"GameFontNormal")
     canvas.task=caption(-64,"GameFontHighlightSmall")
+    canvas.task:SetWidth(280)
+    canvas.task:SetWordWrap(true)
+    if canvas.task.SetNonSpaceWrap then canvas.task:SetNonSpaceWrap(true) end
+    canvas.task:SetJustifyH("CENTER")
     canvas:EnableMouse(false)
     place()
 end
@@ -254,20 +260,28 @@ local function paint(r)
     local shape=shapes[r.arrived and 2 or 1]
     local angle=r.arrived and 0 or r.angle
     local c,s=math.cos(angle),math.sin(angle)
-    local function rotate(x,y) return x*c-y*s,19+x*s+y*c end
+    local function rotate(x,y) return x*c-y*s,-23+x*s+y*c end
     for i,line in ipairs(canvas.strokes) do
         local p=shape[(i-1)%5+1]
         line:SetShown(p~=nil)
         if p then
             if i<=5 then line:SetColorTexture(.025,.034,.05,.92)
             else line:SetColorTexture(color[2],color[3],color[4],1) end
-            line:SetStartPoint("CENTER",canvas,rotate(p[1],p[2]))
-            line:SetEndPoint("CENTER",canvas,rotate(p[3],p[4]))
+            line:SetStartPoint("TOP",canvas,rotate(p[1],p[2]))
+            line:SetEndPoint("TOP",canvas,rotate(p[3],p[4]))
         end
     end
     canvas.distance:SetTextColor(unpack(color,2))
     canvas.distance:SetText(r.range)
-    canvas.task:SetText(r.text)
+    -- Facing updates run frequently. Measure only when the objective changes.
+    if canvas.lastText~=r.text then
+        canvas.task:SetHeight(0)
+        canvas.task:SetText(r.text)
+        local h=math.max(18,math.ceil(canvas.task:GetStringHeight())+2)
+        canvas.task:SetHeight(h)
+        canvas:SetHeight(66+h)
+        canvas.lastText=r.text
+    end
     canvas:Show()
 end
 local preview=false

@@ -416,6 +416,35 @@ display.scripts.OnDragStop(display)
 assert(L.db.position[1]=="TOPLEFT" and L.db.position[3]==114 and L.db.position[4]==-220)
 assert(#findLabel("Kill Dark Enforcer")==1 and #findLabel("2/8 slain")==1)
 assert(#findLabel("900 XP")==0 and #findLabel("The Cult of the Damned")==1)
+do
+    local originalTitle,originalObjective=quest.title,quest.objectives[1]
+    quest.title="A Frightened Request"
+    local objective="Investigate the disappearance of Edward Heartweaver in the Ruins of Lordaeron"
+    quest.objectives[1]={text=objective,type="event",numFulfilled=0,numRequired=1}
+    periodic()
+    local title=findLabel(quest.title)[1]
+    local body=findLabel(objective)[1]
+    local status=findLabel("0/1")[1]
+    assert(title.wrap and body.wrap and body.text==objective)
+    assert(body.h>=body:GetStringHeight() and display.h>108 and display.w==250)
+    assert(-body.anchor[5]>=6+title.h and -status.anchor[5]>=-body.anchor[5]+body.h)
+    local bar=findLabel("Train")[1].parent.parent
+    assert(bar.anchor[1]=="BOTTOMLEFT" and display.h-28>=-status.anchor[5]+status.h)
+    quest.title=originalTitle.." and a longer second half"
+    periodic()
+    assert(title.h>=title:GetStringHeight() and -body.anchor[5]>=6+title.h)
+    local tall=display.h
+    click("Menu")
+    size(304,341)
+    periodic()
+    size(304,341)
+    click("Home")
+    size(250,tall)
+    quest.title,quest.objectives[1]=originalTitle,originalObjective
+    periodic()
+    size(250,108)
+    print("PASS · long quest title and objective wrap above footer and shrink on a short step")
+end
 -- Only the rendered distances change. The planner still receives the same yards.
 assert(#findLabel("40 yd")==1 and L.distanceText(100)=="100 yd")
 command("details")

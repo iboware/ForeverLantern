@@ -368,16 +368,55 @@ local function bearing(v)
     if v.heading and v.dist then return ("%s  %s"):format(v.heading,L.distanceText(v.dist)) end
     return v.pin.zone or "See map"
 end
-local title=line(card,10,6,127,22,gold,"GameFontNormal")
+local title=label(card,10,6,127,22,"GameFontNormal",gold)
 local findButton=button(card,140,6,23,"|TInterface\\Icons\\INV_Misc_Spyglass_03:17:17|t",function() showFinder("") end)
 tooltip(findButton,"Quest Finder","Search by quest name or ID. Browse prerequisites and saved quests.")
 local task=label(card,10,28,230,33,"GameFontHighlight",white)
 local countText=line(card,10,61,126,15,muted)
 local loc=line(card,138,61,102,15,teal)
 loc:SetJustifyH("RIGHT")
-local miniName=line(combat,9,5,141,20,white,"GameFontHighlight")
+local miniName=label(combat,9,5,141,20,"GameFontHighlight",white)
 local miniCount=line(combat,151,5,45,20,teal)
 miniCount:SetJustifyH("RIGHT")
+-- Keep the header controls and the top edge fixed. The text shares the
+-- original 55 units, borrowing unused space before the card grows.
+local actions=CreateFrame("Frame",nil,card)
+actions:SetSize(250,23)
+actions:SetPoint("BOTTOMLEFT",card,"BOTTOMLEFT",0,5)
+for _,f in ipairs({title,task,countText,loc,miniName}) do
+    f:SetWordWrap(true)
+    if f.SetNonSpaceWrap then f:SetNonSpaceWrap(true) end
+end
+local function fitCard()
+    local function measure(f)
+        f:SetHeight(0)
+        return math.ceil(f:GetStringHeight())
+    end
+    local function position(f,x,y,h)
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT",card,"TOPLEFT",x,-y)
+        f:SetHeight(h)
+    end
+    local heading=math.max(22,measure(title)+4)
+    local objective=math.max(55-heading,measure(task)+4)
+    local status=math.max(15,measure(countText)+2,measure(loc)+2)
+    local y=6+heading+objective
+    title:SetHeight(heading)
+    position(task,10,6+heading,objective)
+    position(countText,10,y,status)
+    position(loc,138,y,status)
+    local mini=math.max(20,measure(miniName)+2)
+    miniName:SetHeight(mini)
+    local function resize(id,h)
+        local page=pages[id]
+        if page.h==h then return end
+        page.h=h
+        page.panel:SetHeight(h)
+        if page.panel:IsShown() then frame:SetHeight(h) end
+    end
+    resize("card",y+status+32)
+    resize("combat",mini+10)
+end
 local function setNavigation(enabled)
     L.db.autoPin=enabled
     refresh()
@@ -394,7 +433,7 @@ end
 local function navError()
     print("Lantern · "..(L.navNotice() or "No directions available. Check Navigation settings or finish the active journey."))
 end
-local waypoint=button(card,10,80,36,"Pin",function(_,mouse)
+local waypoint=button(actions,10,0,36,"Pin",function(_,mouse)
     menu:Hide()
     if fighting or InCombatLockdown() then print("Lantern · Change guidance after combat.") return end
     if mouse=="RightButton" then
@@ -416,7 +455,7 @@ tooltip(waypoint,"Manual waypoint",function()
     local current=marked and (marked.title.."  ·  "..marked.location.."\n") or ""
     return current.."Pin holds a spot until you unpin, defer or finish the step. Right-click clears and pauses. Shift-click toggles automatic navigation."
 end)
-local navigation=button(card,49,80,48,"Pause",function()
+local navigation=button(actions,49,0,48,"Pause",function()
     if L.navMode()=="off" then open("navigation") return end
     menu:Hide()
     setNavigation(not L.db.autoPin)
@@ -429,13 +468,13 @@ end)
 local function showRoute()
     if view=="route" then compact() else open("route") end
 end
-button(card,100,80,40,"Route",showRoute)
-local training=button(card,143,80,57,"Train",openTraining)
+button(actions,100,0,40,"Route",showRoute)
+local training=button(actions,143,0,57,"Train",openTraining)
 local countLevel,countReady,countCheck
 tooltip(training,"Training",function()
     return ("%d class ranks listed at your last visit. %d more to verify. Open a trainer with all filters visible to refresh."):format(countReady or 0,countCheck or 0)
 end)
-local more=button(card,203,80,37,"Menu",function() open("menu") end)
+local more=button(actions,203,0,37,"Menu",function() open("menu") end)
 tooltip(more,"Menu","Step details, guides, training, gear, session and settings.")
 local function countSuffix(ready,check)
     if ready>0 then return " "..(ready>99 and "99+" or ready) end
@@ -530,6 +569,7 @@ local function renderCard()
         miniName:SetText("Lantern")
         miniCount:SetText("—")
     end
+    fitCard()
 end
 
 -- Shared geometry for the three drill-down views. Only the list scrolls.
