@@ -66,7 +66,7 @@ print("PASS · live-style log, Questie pickup and hand-in, log-only fallback")
 local periodic,proximity,sessionTicker
 local now=3
 local cells,display,canvas,scheduled={},nil,nil,nil
-local bookEvents
+local bookEvents,searchBox
 local methods,fonts={},{}
 function methods:RegisterEvent(name) if name=="ADDON_LOADED" then bookEvents=self end end
 function methods:SetShown(on)self.visible=on end
@@ -116,6 +116,12 @@ function methods:SetColorTexture(r,g,b)self.rgb=string.char(b*255,g*255,r*255,0)
 function methods:SetFrameStrata(s) if s=="TOOLTIP" then canvas=self end end
 function CreateFrame(kind,name,p)
  local f=obj(p)
+ if kind=="EditBox" and not searchBox then
+    searchBox=f
+    function f:GetText() return self.text end
+    function f:ClearFocus() self.focused=false end
+    function f:SetFocus() self.focused=true end
+ end
  if name=="ForeverLanternWindow" then display=f end
  return f
 end
@@ -128,7 +134,7 @@ C_Timer={After=function(t,f)f()end,NewTicker=function(t,f) if t==.2 then schedul
 local initial
 TomTom={AddWaypoint=function(_,map,x) initial=x return {} end,
     RemoveWaypoint=function() initial=nil end}
-load("Navigation") load("Window")
+load("Navigation") load("Finder") load("Window")
 display.scripts.OnEvent(display,"PLAYER_LOGIN")
 assert(initial==.504,"first login should navigate without a click")
 
@@ -210,6 +216,115 @@ do
     C_QuestLog.GetQuestObjectives=objectives
     modules.QuestieDB=oldDB
     print("PASS · compact drop percentage, route, detailed estimate, rare, unknown and turn-in cases")
+end
+do
+    local oldDB,oldZone,oldScan=modules.QuestieDB,modules.ZoneDB,L.scan
+    local data={
+        [21]={name="Before sunrise",level=10,zoneOrSort=2,startedBy={{10}},nextQuestInChain=22},
+        [22]={name="After sunrise",level=12,zoneOrSort=2,startedBy={{11}},preQuestGroup={21}},
+        [23]={name="The end",level=10,zoneOrSort=2,preQuestSingle={22}},
+    }
+    data[22].nextQuestInChain=23
+    local completed,held={},{}
+    local oldDone=C_QuestLog.IsQuestFlaggedCompleted
+    C_QuestLog.IsQuestFlaggedCompleted=function(id)return completed[id] end
+    modules.QuestieDB={
+        QuestPointers={[21]=true,[22]=true,[23]=true},
+        QueryQuestSingle=function(id,key) return data[id] and (key=="questLevel" and data[id].level or data[id][key]) end,
+        GetQuest=function(id)return data[id] end,
+        IsDoable=function(id) return id==21 or completed[id-1] end,
+        GetNPC=function(_,id)return {name=id==10 and "The Scout" or "The Chief",spawns={[2]={{id==10 and 55 or 73,50}}}} end
+    }
+    modules.ZoneDB={GetUiMapIdByAreaId=function(_,id) return id end,GetZoneName=function()return "Hills" end}
+    L.scan=function()
+        return {level=10,map=2,zone="Hills",x=.5,y=.5,w=4000,h=2667,total=0,linked=true,quests=held}
+    end
+    command("compact")
+    click("Menu")
+    click("Quest Finder")
+    size(304,341)
+    assert(searchBox.focused and #findLabel("Quest name or ID")==1)
+    searchBox:SetText("sunrise")
+    searchBox.scripts.OnTextChanged(searchBox,true)
+    assert(#findLabel("Before sunrise")==1 and #findLabel("After sunrise")==1)
+    click("Filter")
+    click("Current zone")
+    click("Within 3 levels")
+    click("Show results")
+    click("After sunrise")
+    assert(#findLabel("DO FIRST")==1 and #findLabel("The Scout")==1)
+    assert(#findLabel("FOLLOW-UP")==1 and #findLabel("REQUIRES")==0)
+    assert(not initial and not L.db.chainGoal and not searchBox.focused)
+    click("Save")
+    assert(L.db.savedQuests[22]=="After sunrise")
+    click("The end")
+    click("< Back")
+    assert(#findLabel("Unsave")==1)
+    click("< Back")
+    click("Saved")
+    assert(#findLabel("Before sunrise")==0)
+    click("After sunrise")
+    click("Follow chain")
+    size(250,108)
+    assert(initial==.55 and L.db.chainGoal==22 and #findLabel("Chain >")==1)
+    held[21]={id=21,title="Before sunrise",level=10,xp=400,items={{name="Scout boots",points=4}},
+        objectives={{text="Bring hide: 4/10",type="item",numRequired=10,numFulfilled=4}},
+        pins={{map=2,x=.65,y=.5,kind="do",index=1,zone="Hills",name="Wolf",chance=25},
+              {map=2,x=.68,y=.5,kind="turn",name="Ranger",zone="Hills"}}}
+    display.scripts.OnEvent(display,"QUEST_ACCEPTED",21)
+    assert(initial==.65 and #findLabel("4/10 · 25% drop")==1)
+    command("search 21")
+    searchBox.scripts.OnEnterPressed(searchBox)
+    assert(#findLabel("Scout boots")==1 and #findLabel("+4.0 pts")==1 and #findLabel("400 XP")==1)
+    assert(#findLabel("Wolf · 25% drop")==1)
+    command("compact")
+    held[21].ready=true
+    periodic()
+    assert(initial==.68 and #findLabel("Turn in to Ranger")==1)
+    held[21]=nil completed[21]=true
+    display.scripts.OnEvent(display,"QUEST_REMOVED",21)
+    assert(initial==.73 and #findLabel("Talk to The Chief")==1)
+    click("Chain >")
+    click("Stop following")
+    assert(not initial and not L.db.chainGoal)
+    command("search After sunrise")
+    click("After sunrise")
+    click("Unsave")
+    click("Navigate")
+    assert(initial==.73 and #findLabel("Unpin")==1)
+    command("search 21")
+    assert(initial==.73,"browsing must preserve a manual destination")
+    command("compact")
+    click("Unpin")
+    assert(not initial and not L.db.savedQuests[22])
+    for i=100,279 do
+        modules.QuestieDB.QuestPointers[i]=true
+        data[i]={name="Scout "..i,level=10,zoneOrSort=2}
+    end
+    command("search Scout")
+    local tick=searchBox.parent.scripts.OnUpdate
+    assert(#findLabel("Searching")==1)
+    tick() tick()
+    assert(#findLabel("1–8 of 180")==1)
+    click("Next >")
+    assert(#findLabel("9–16 of 180")==1)
+    local scroll=findLabel("Scout 110")[1].parent.parent.parent
+    scroll:SetVerticalScroll(50)
+    click("Scout 110")
+    click("< Back")
+    assert(#findLabel("9–16 of 180")==1 and scroll:GetVerticalScroll()==50)
+    searchBox:SetText("Scout 2")
+    searchBox.scripts.OnTextChanged(searchBox,true)
+    searchBox:SetText("Scout 202")
+    searchBox.scripts.OnTextChanged(searchBox,true)
+    searchBox.scripts.OnEnterPressed(searchBox)
+    tick() tick()
+    assert(#findLabel("Scout 202")==1 and #findLabel("No verified starting step")==1)
+    command("compact")
+    C_QuestLog.IsQuestFlaggedCompleted=oldDone
+    modules.QuestieDB,modules.ZoneDB,L.scan=oldDB,oldZone,oldScan
+    periodic()
+    print("PASS · Finder input, filters, saved quests, Back, chain handoff, rewards, stop and manual navigation")
 end
 -- Empty log on a new character, then the first acceptance. Exercise the
 -- Questie adapter, planner and compact card together with the real ticker.
