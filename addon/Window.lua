@@ -44,12 +44,13 @@ local function label(parent,x,y,w,h,font,color)
     t:SetJustifyV("MIDDLE")
     return t
 end
-local function button(parent,x,y,w,title,fn)
+local function button(parent,x,y,w,title,fn,h)
+    h=h or 23
     local b=CreateFrame("Button",nil,parent)
-    b:SetSize(w,23)
+    b:SetSize(w,h)
     b:SetPoint("TOPLEFT",parent,"TOPLEFT",x,-y)
-    b.fill=rect(b,0,0,w,23,.12,.19,.22)
-    local t=label(b,1,0,w-2,23,"GameFontHighlightSmall",teal)
+    b.fill=rect(b,0,0,w,h,.12,.19,.22)
+    local t=label(b,1,0,w-2,h,"GameFontHighlightSmall",teal)
     t:SetJustifyH("CENTER")
     t:SetText(title)
     t:SetWordWrap(false)
@@ -368,6 +369,20 @@ local function bearing(v)
     if v.heading and v.dist then return ("%s  %s"):format(v.heading,L.distanceText(v.dist)) end
     return v.pin.zone or "See map"
 end
+local function deferStep()
+    if not first or fighting or InCombatLockdown() then return end
+    L.db.later[first.key]=time()+600
+    L.db.chainGoal=nil L.db.focus=nil chosen=nil
+    compact() refresh()
+end
+local function restoreSteps()
+    L.db.chainGoal=nil L.db.later={} L.db.focus=nil chosen=nil
+    compact() refresh()
+end
+local function skipHint()
+    local hint="Skip this step for 10 minutes without abandoning the quest. Restore all steps in Menu > Details."
+    return L.db.chainGoal and (hint.." This stops chain tracking.") or hint
+end
 local title=label(card,10,6,127,22,"GameFontNormal",gold)
 local findButton=button(card,140,6,23,"|TInterface\\Icons\\INV_Misc_Spyglass_03:17:17|t",function() showFinder("") end)
 tooltip(findButton,"Quest Finder","Search by quest name or ID. Browse prerequisites and saved quests.")
@@ -375,11 +390,16 @@ local task=label(card,10,28,230,33,"GameFontHighlight",white)
 local countText=line(card,10,61,126,15,muted)
 local loc=line(card,138,61,102,15,teal)
 loc:SetJustifyH("RIGHT")
+-- A manually pinned guide or pickup can cover an unrelated planned step.
+local skip=button(card,200,58,40,"Skip",deferStep,19)
+tooltip(skip,"Skip step",skipHint)
+local restore=button(card,183,58,57,"Restore",restoreSteps,19)
+tooltip(restore,"Restore all steps","Clear all skips and return to normal planning.")
 local miniName=label(combat,9,5,141,20,"GameFontHighlight",white)
 local miniCount=line(combat,151,5,45,20,teal)
 miniCount:SetJustifyH("RIGHT")
--- Keep the header controls and the top edge fixed. The text shares the
--- original 55 units, borrowing unused space before the card grows.
+-- Measure after reserving space for the visible action. Keep the title
+-- and bottom controls anchored even when progress or directions wrap.
 local actions=CreateFrame("Frame",nil,card)
 actions:SetSize(250,23)
 actions:SetPoint("BOTTOMLEFT",card,"BOTTOMLEFT",0,5)
@@ -397,14 +417,30 @@ local function fitCard()
         f:SetPoint("TOPLEFT",card,"TOPLEFT",x,-y)
         f:SetHeight(h)
     end
+    local pinned=marked and (marked.pickup or marked.caption)
+    local action
+    if not pinned then
+        if first then action=skip
+        elseif next(L.db.later) then action=restore end
+    end
+    skip:SetShown(action==skip)
+    restore:SetShown(action==restore)
+    local edge=action and 235-action:GetWidth() or 240
+    local split=action==skip and 132 or action==restore and 112 or 138
+    countText:SetWidth(split-14)
+    loc:SetWidth(edge-split)
     local heading=math.max(22,measure(title)+4)
-    local objective=math.max(55-heading,measure(task)+4)
-    local status=math.max(15,measure(countText)+2,measure(loc)+2)
+    local objective=math.max((action and 51 or 55)-heading,measure(task)+4)
+    local status=math.max(action and 19 or 15,measure(countText)+2,measure(loc)+2)
     local y=6+heading+objective
     title:SetHeight(heading)
     position(task,10,6+heading,objective)
     position(countText,10,y,status)
-    position(loc,138,y,status)
+    position(loc,split,y,status)
+    if action then
+        action:ClearAllPoints()
+        action:SetPoint("RIGHT",card,"TOPRIGHT",-10,-y-status/2)
+    end
     local mini=math.max(20,measure(miniName)+2)
     miniName:SetHeight(mini)
     local function resize(id,h)
@@ -497,7 +533,7 @@ local function renderTrainingCount()
 end
 local function emptyGuide()
     if steps and steps.chainHint then return steps.chainHint,"Chain > to review" end
-    if next(L.db.later) then return "Steps deferred","Menu > Details" end
+    if next(L.db.later) then return "Steps deferred","Up to 10 min" end
     if state.total==0 then return "Pick up a quest","Find a yellow !" end
     return "No open steps","Try Solo or Explore"
 end
@@ -1477,12 +1513,8 @@ do
             compact() refresh()
         end
     end)
-    button(info,81,253,65,"Later",function()
-        if first then L.db.chainGoal=nil L.db.later[first.key]=time()+600 L.db.focus=nil chosen=nil compact() refresh() end
-    end)
-    button(info,152,253,72,"Restore",function()
-        L.db.chainGoal=nil L.db.later={} L.db.focus=nil chosen=nil compact() refresh()
-    end)
+    tooltip(button(info,81,253,65,"Later",deferStep),"Skip step",skipHint)
+    button(info,152,253,72,"Restore",restoreSteps)
     button(info,230,253,64,"Log",function()
         if first and first.kind~="accept" and QuestMapFrame_OpenToQuestDetails then
             QuestMapFrame_OpenToQuestDetails(first.id)
@@ -2206,7 +2238,7 @@ SlashCmdList.FOREVERLANTERN=function(text)
         print("/lantern gear for preferences. /lantern performance for XP per hour, activity and ETA errors.")
         print("/lantern next compares nearby quest hubs and follow-ups by estimated XP per hour.")
         print("Solo and Explore also suggest new quests. Click a route step to lock it.")
-        print("Later defers a step for 10 minutes. Restore brings it back. Use /lantern pause or /lantern resume for auto navigation.")
+        print("Skip or Later defers a step for 10 minutes. Restore brings it back. Use /lantern pause or /lantern resume for auto navigation.")
         print("/lantern spec shows your weights profile. /lantern spec 1, 2, 3 or auto changes it.")
         print("/lantern units metric or /lantern units yards changes the distance display.")
         print("/lantern training for skills and shopping lists. /lantern settings for display, route stability and learning.")
