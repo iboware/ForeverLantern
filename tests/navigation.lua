@@ -1,5 +1,5 @@
 local L={db={navigator="native"}}
-for _,name in ipairs({"Travel","World","Navigation"}) do assert(loadfile("addon/"..name..".lua"))("ForeverLantern",L) end
+for _,name in ipairs({"Travel","World","Theme","Navigation"}) do assert(loadfile("addon/"..name..".lua"))("ForeverLantern",L) end
 local map,x,y,facing=2,.5,.5,0
 local dead,busy,combat=false,false,false
 local h={GetPlayerZonePosition=function() return x,y,map end}
@@ -130,6 +130,7 @@ function CreateFrame(_,name)
         local t=widget()
         function t:SetWidth(w) self.w=w end
         function t:SetText(text) self.text=text end
+        function t:SetTextColor(...) self.color={...} end
         function t:SetWordWrap(on) self.wrap=on end
         function t:SetHeight(h) self.h=h end
         function t:GetStringHeight() return 13*math.ceil(#self.text*6/self.w) end
@@ -141,6 +142,7 @@ function CreateFrame(_,name)
         local line=widget()
         function line:SetStartPoint(_,_,a,b) self.x,self.y=a,b end
         function line:SetShown(on) self.shown=on end
+        function line:SetColorTexture(...) self.color={...} end
         return line
     end
     if name then canvas=f else ticker=f end
@@ -150,6 +152,17 @@ GetTime=function() return 50 end
 L.startNavigation()
 L.navPreview(true)
 assert(canvas.shown and canvas.strokes[10].shown)
+L.db.theme,L.db.matchArrow,L.db.navColor="Arcane",true,3
+L.theme.apply(L.db)
+L.navPreview(true)
+for i,c in ipairs(L.theme.colors.accent) do
+    near(canvas.strokes[6].color[i],c)
+    near(canvas.distance.color[i],c)
+end
+L.db.matchArrow=false
+L.navPreview(true)
+for i=1,3 do near(canvas.distance.color[i],L.navColors[3][i+1]) end
+print("PASS · matching native arrow and distance, manual color restored")
 canvas.scripts.OnDragStart(canvas)
 L.navPreview(true)
 canvas.scripts.OnDragStop(canvas)

@@ -64,9 +64,9 @@ jobs:
     timeout-minutes: 3
     permissions: {}
     outputs:
-      game_id: ${{ steps.check.outputs.game_id }}
+      game_ids: ${{ steps.check.outputs.game_ids }}
     steps:
-      - name: Verify CurseForge credentials and WoW Forever 1.60.1 (read only)
+      - name: Verify CurseForge credentials and WoW Forever 1.60.1 and 1.60.2 (read only)
         id: check
         env:
           CF_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
@@ -75,10 +75,14 @@ jobs:
           : "${CF_TOKEN:?Set the CURSEFORGE_TOKEN Actions secret}"
           printf 'X-Api-Token: %s\n' "$CF_TOKEN" | curl -fsS --max-time 30 --retry 2 -H @- \
             https://wow.curseforge.com/api/game/versions -o versions.json
-          id=$(jq -er '[.[] | select(.gameVersionTypeID == 88568 and .name == "1.60.1") | .id]
-            | if length == 1 and (.[0] | type) == "number" then .[0] else error("WoW Forever version mismatch") end' versions.json)
-          echo "WoW Forever 1.60.1 verified (ID $id)"
-          echo "game_id=$id" >> "$GITHUB_OUTPUT"
+          ids=$(jq -ec '
+            [.[] | select(.gameVersionTypeID == 88568 and (.name == "1.60.1" or .name == "1.60.2"))]
+            | sort_by(.name)
+            | if map(.name) == ["1.60.1", "1.60.2"]
+                 and all(.[]; (.id | type) == "number" and .id > 0) and .[0].id != .[1].id
+              then map(.id) else error("WoW Forever version mismatch") end' versions.json)
+          echo "WoW Forever 1.60.1 and 1.60.2 verified (IDs $ids)"
+          echo "game_ids=$ids" >> "$GITHUB_OUTPUT"
 
   github-release:
     needs: [build, preflight]
@@ -119,14 +123,14 @@ jobs:
         env:
           VERSION: ${{ needs.build.outputs.version }}
           CHANNEL: ${{ needs.build.outputs.channel }}
-          GAME_ID: ${{ needs.preflight.outputs.game_id }}
+          GAME_IDS: ${{ needs.preflight.outputs.game_ids }}
         run: |
           set -euo pipefail
           sha256sum --check SHA256SUMS
           mv "ForeverLantern-$VERSION-addon.zip" "ForeverLantern-$VERSION.zip"
           jq -n --arg name "Forever Lantern $VERSION" --arg channel "$CHANNEL" \
-            --argjson game "$GAME_ID" --rawfile notes notes.md \
-            '{displayName:$name, releaseType:$channel, gameVersions:[$game], changelog:$notes, changelogType:"markdown"}' > metadata.json
+            --argjson games "$GAME_IDS" --rawfile notes notes.md \
+            '{displayName:$name, releaseType:$channel, gameVersions:$games, changelog:$notes, changelogType:"markdown"}' > metadata.json
       - name: Submit only the guide to CurseForge
         env:
           CF_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}

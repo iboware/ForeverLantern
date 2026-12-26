@@ -11,6 +11,7 @@ LANTERN_GUIDE_ONLY=1 luajit tests/guide.lua
 luajit tests/route.lua
 luajit tests/advanced.lua
 luajit tests/navigation.lua
+luajit tests/theme.lua
 luajit tests/coach.lua
 luajit tests/planning.lua
 luajit tests/insights.lua
@@ -30,7 +31,7 @@ checks = []
 version = next(line.split(': ',1)[1] for line in P('addon/ForeverLantern.toc').read_text().splitlines() if line.startswith('## Version: '))
 guide = P('dist') / f'ForeverLantern-{version}-addon.zip'
 # Only these in-game modules belong in the portable and CurseForge package.
-modules = ['Spec.lua','Travel.lua','Rewards.lua','Hunting.lua','Learning.lua','Route.lua','Guide.lua','World.lua','Navigation.lua','Progression.lua','Trainer.lua','Session.lua','Atlas.lua','Leveling.lua','Professions.lua','Finder.lua','Window.lua']
+modules = ['Spec.lua','Travel.lua','Rewards.lua','Hunting.lua','Learning.lua','Route.lua','Guide.lua','World.lua','Theme.lua','Navigation.lua','Progression.lua','Trainer.lua','Session.lua','Atlas.lua','Leveling.lua','Professions.lua','Finder.lua','Window.lua']
 toc = P('addon/ForeverLantern.toc').read_text().replace('Link.lua\n','')
 if [s for s in toc.splitlines() if s and not s.startswith('#')] != modules:
     raise SystemExit('Unexpected guide manifest. Check the standalone module list.')

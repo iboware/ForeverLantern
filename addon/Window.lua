@@ -27,19 +27,20 @@ end
 frame:SetScript("OnDragStart",function(self) self:StartMoving() end)
 frame:SetScript("OnDragStop",function(self) self:StopMovingOrSizing() remember() end)
 
-local gold,teal,white,muted={1,.79,.43},{.45,.91,.80},{.96,.95,.90},{.69,.75,.80}
-local function rect(parent,x,y,w,h,r,g,b,a)
+local theme,colors=L.theme,L.theme.colors
+local gold,teal,white,muted=colors.heading,colors.accent,{.96,.95,.90},{.69,.75,.80}
+local function rect(parent,x,y,w,h,color)
     local t=parent:CreateTexture(nil,"BACKGROUND")
     t:SetPoint("TOPLEFT",parent,"TOPLEFT",x,-y)
     t:SetSize(w,h)
-    t:SetColorTexture(r,g,b,a or 1)
+    theme.fill(t,color)
     return t
 end
 local function label(parent,x,y,w,h,font,color)
     local t=parent:CreateFontString(nil,"OVERLAY",font or "GameFontHighlight")
     t:SetSize(w,h)
     t:SetPoint("TOPLEFT",parent,"TOPLEFT",x,-y)
-    t:SetTextColor(unpack(color or white))
+    theme.text(t,color or white)
     t:SetJustifyH("LEFT")
     t:SetJustifyV("MIDDLE")
     return t
@@ -49,14 +50,14 @@ local function button(parent,x,y,w,title,fn,h)
     local b=CreateFrame("Button",nil,parent)
     b:SetSize(w,h)
     b:SetPoint("TOPLEFT",parent,"TOPLEFT",x,-y)
-    b.fill=rect(b,0,0,w,h,.12,.19,.22)
+    b.fill=rect(b,0,0,w,h,colors.button)
     local t=label(b,1,0,w-2,h,"GameFontHighlightSmall",teal)
     t:SetJustifyH("CENTER")
     t:SetText(title)
     t:SetWordWrap(false)
     b.label=t
-    b:SetScript("OnEnter",function() t:SetTextColor(unpack(gold)) end)
-    b:SetScript("OnLeave",function() t:SetTextColor(unpack(teal)) end)
+    b:SetScript("OnEnter",function() theme.text(t,gold) end)
+    b:SetScript("OnLeave",function() theme.text(t,teal) end)
     b:SetScript("OnClick",fn)
     return b
 end
@@ -73,11 +74,11 @@ local function tip(owner,title,body)
 end
 local function tooltip(b,title,body)
     b:SetScript("OnEnter",function(self)
-        self.label:SetTextColor(unpack(gold))
+        theme.text(self.label,gold)
         tip(self,title,type(body)=="function" and body() or body)
     end)
     b:SetScript("OnLeave",function(self)
-        self.label:SetTextColor(unpack(teal))
+        theme.text(self.label,teal)
         GameTooltip:Hide()
     end)
     b:SetScript("OnHide",function(self)
@@ -86,10 +87,10 @@ local function tooltip(b,title,body)
 end
 local bg=frame:CreateTexture(nil,"BACKGROUND",nil,-8)
 bg:SetAllPoints()
-local rim=rect(frame,0,0,250,2,.81,.56,.22)
+local rim=rect(frame,0,0,250,2,colors.edge)
 local state,steps,chosen,first,sessionTurns,marked
 local refresh,edit,renderRoute,renderDetails,renderAssist,renderSettings,renderNext,renderPerformance,renderGear
-local showGuides,renderGuides
+local showGuides,renderGuides,renderAppearance
 local linked,fighting=false,false
 local view="card"
 local pages,history={},{}
@@ -117,11 +118,10 @@ local chat=page("chat",350,256)
 local combat=page("combat",205,30)
 local menu=CreateFrame("Frame",nil,frame)
 menu:Hide()
-menu:SetFrameStrata("DIALOG")
 menu:SetSize(148,172)
 menu:EnableMouse(true)
 menu:SetClampedToScreen(true)
-rect(menu,0,0,148,172,.035,.065,.09)
+rect(menu,0,0,148,172,colors.background)
 local function layout()
     menu:Hide()
     local active=fighting and L.db and L.db.combatMini~=false and "combat" or view
@@ -131,9 +131,12 @@ local function layout()
     if edit and active~="chat" then edit:ClearFocus() end
     local expanded=active~="card" and active~="combat"
     dock:SetShown(expanded)
-    frame:SetFrameStrata(active=="assist" and "DIALOG" or "MEDIUM")
+    -- Keep HUD overlays below the whole open panel, including its backdrop
+    -- and headings. The mode picker must also clear the route's scroll rows.
+    frame:SetFrameStrata(expanded and "DIALOG" or "MEDIUM")
+    menu:SetFrameStrata(expanded and "FULLSCREEN_DIALOG" or "DIALOG")
     for id,b in pairs(shortcuts) do
-        b.label:SetTextColor(unpack(active==id and gold or teal))
+        theme.text(b.label,active==id and gold or teal)
         b.indicator:SetShown(active==id)
     end
     frame:SetSize(pageInfo.w,pageInfo.h+(expanded and 31 or 0))
@@ -166,6 +169,7 @@ local function open(id,previous,change)
     elseif id=="details" then renderDetails()
     elseif id=="assist" then renderAssist(true)
     elseif id=="navigation" then renderNav()
+    elseif id=="appearance" then renderAppearance()
     elseif id=="settings" then renderSettings() end
     if previous and previous.offset and p.move then p.move(previous.offset) end
 end
@@ -184,7 +188,7 @@ end
 for i,spec in ipairs({{"card","Home"},{"route","Route"},{"assist","Training"},{"menu","Menu"}}) do
     local id=spec[1]
     local b=button(dock,(i-1)*72,0,68,spec[2],function() if view~=id then open(id) end end)
-    b.indicator=rect(b,0,21,68,2,.81,.56,.22)
+    b.indicator=rect(b,0,21,68,2,colors.edge)
     b.indicator:SetDrawLayer("BORDER")
     shortcuts[id]=b
 end
@@ -244,7 +248,7 @@ local function modeButton(parent,x)
         menu:Show()
     end)
     b.label:SetWidth(59)
-    for i=0,3 do rect(b,60+i,10+i,7-2*i,1,.45,.91,.80) end
+    for i=0,3 do rect(b,60+i,10+i,7-2*i,1,colors.accent) end
     tooltip(b,"Route plan",function()
         if parent==card and L.db.chainGoal then return "Open the followed quest or stop following." end
         return "Four current-log plans and two pickup modes."
@@ -529,7 +533,7 @@ local function renderTrainingCount()
     local visible=L.db.reminders~=false
     local suffix=countSuffix(countReady,countCheck)
     training.label:SetText("Train"..(visible and suffix or ""))
-    training.label:SetTextColor(unpack(visible and suffix~="" and gold or teal))
+    theme.text(training.label,visible and suffix~="" and gold or teal)
 end
 local function emptyGuide()
     if steps and steps.chainHint then return steps.chainHint,"Chain > to review" end
@@ -551,18 +555,19 @@ local function timerText(v,short)
     if short then return label..(v.slack<0 and " · At risk" or " left") end
     return label.." left · "..clockText(math.abs(v.slack))..(v.slack<0 and " short" or " spare")
 end
+local warning,danger={1,.79,.43},{1,.45,.32}
 local function renderTimer()
     if not first or (marked and (marked.pickup or marked.caption)) then return end
     local t=timerText(first,true)
     if t then
         countText:SetText(t)
-        countText:SetTextColor(unpack(first.slack and first.slack<0 and {1,.45,.32} or gold))
+        theme.text(countText,first.slack and first.slack<0 and danger or warning)
         miniCount:SetText(clockText(first.quest.expires-GetTime()))
     end
 end
 local function renderCard()
     renderTrainingCount()
-    countText:SetTextColor(unpack(muted))
+    theme.text(countText,muted)
     cardMode.label:SetText(L.db.chainGoal and "Chain >" or L.db.mode)
     routeMode.label:SetText(L.db.mode)
     waypoint.label:SetText(marked and not marked.automatic and "Unpin" or "Pin")
@@ -622,7 +627,7 @@ local function panelHeader(parent,title)
     button(parent,225,7,69,caption,function()
         open("settings")
     end)
-    rect(parent,10,35,284,1,.19,.28,.31)
+    rect(parent,10,35,284,1,colors.rule)
 end
 local function panelList(parent,top,height)
     local scroll=CreateFrame("ScrollFrame",nil,parent)
@@ -631,7 +636,7 @@ local function panelList(parent,top,height)
     local body=CreateFrame("Frame",nil,scroll)
     body:SetSize(283,height)
     scroll:SetScrollChild(body)
-    local thumb=rect(parent,297,top,2,height,.32,.65,.59)
+    local thumb=rect(parent,297,top,2,height,colors.thumb)
     local rows,n,y={},0,0
     local function move(pos)
         local limit=math.max(0,body:GetHeight()-height)
@@ -657,8 +662,8 @@ local function panelList(parent,top,height)
         local b=CreateFrame("Button",nil,body)
         b:SetWidth(283)
         local r={button=b}
-        r.bg=rect(b,0,0,283,40,.08,.14,.17)
-        r.accent=rect(b,0,0,2,40,.45,.91,.80)
+        r.bg=rect(b,0,0,283,40,colors.row)
+        r.accent=rect(b,0,0,2,40,colors.accent)
         r.accent:SetDrawLayer("BORDER")
         r.num=line(b,4,0,23,40,teal)
         r.num:SetJustifyH("CENTER")
@@ -714,7 +719,7 @@ local function panelList(parent,top,height)
         r.bg:SetShown(not section)
         r.bg:SetAlpha(.78)
         r.accent:SetShown(not section)
-        r.accent:SetColorTexture(unpack(d.accent or teal))
+        theme.fill(r.accent,d.accent or teal)
         r.num:SetShown(d.number~=nil)
         r.num:SetText(d.number or "")
         r.icon:SetShown(d.icon~=nil)
@@ -722,7 +727,7 @@ local function panelList(parent,top,height)
             r.icon:SetTexture(d.icon)
             r.icon:SetDesaturated(d.locked==true)
         end
-        r.value:SetTextColor(unpack(d.valueColor or teal))
+        theme.text(r.value,d.valueColor or teal)
         r.value:SetWidth(0)
         r.value:SetText(d.value or "")
         local valueWidth=d.value and math.min(146,math.max(36,math.ceil(r.value:GetStringWidth())+4)) or 0
@@ -731,7 +736,7 @@ local function panelList(parent,top,height)
         local width=283-x-8-(valueWidth>0 and valueWidth+6 or 0)
         r.name:SetShown(not section)
         r.section:SetShown(section)
-        r.name:SetTextColor(unpack(d.color or white))
+        theme.text(r.name,d.color or white)
         local h=5+wrap(section and r.section or r.name,x,5,width,d.title,16)
         r.sub:SetShown(d.sub~=nil)
         if d.sub then h=h+wrap(r.sub,x,h,275-x,d.sub,15) end
@@ -771,7 +776,7 @@ do
     local panel=page("performance",304,310)
     panelHeader(panel,"SESSION")
     local list=panelList(panel,39,234)
-    rect(panel,10,276,284,1,.19,.28,.31)
+    rect(panel,10,276,284,1,colors.rule)
     local confirm=0
     local reset=button(panel,178,280,116,"Reset session",function()
         if confirm>GetTime() then L.resetSession() confirm=0 refresh() else confirm=GetTime()+5 end
@@ -803,7 +808,7 @@ do
     panelHeader(panel,"GEAR")
     button(panel,145,7,74,"Session",function() open("performance") end)
     local list=panelList(panel,39,234)
-    rect(panel,10,276,284,1,.19,.28,.31)
+    rect(panel,10,276,284,1,colors.rule)
     line(panel,10,280,284,22,muted):SetText("Left +   ·   Right −   ·   Shift-click resets stat")
     local function adjust(k,mouse)
         local profile=state.profile
@@ -853,7 +858,7 @@ do
             local source=profile.custom[key]~=nil and "Manual" or (profile.learned[key] or 0)~=0 and "Learned" or "Default"
             local label=key:lower():gsub("_"," "):gsub("^%l",string.upper)
             list.row({title=label,value=("%s · %.2f"):format(source,profile.weights[key]),action=adjust,step=key,
-                valueColor=source=="Default" and muted or teal,accent=source=="Default" and {.19,.28,.31} or gold,
+                valueColor=source=="Default" and muted or teal,accent=source=="Default" and colors.rule or gold,
                 help=("Base %.2f · Left/right click changes by 0.1. Shift-click restores automatic weighting."):format(profile.base[key])})
         end
         list.finish(top)
@@ -897,8 +902,8 @@ do
     local function header(p,name)
         button(p,10,7,52,"< Back",goBack)
         line(p,70,7,137,23,gold,"GameFontNormal"):SetText(name)
-        rect(p,10,35,284,1,.19,.28,.31)
-        rect(p,10,274,284,1,.19,.28,.31)
+        rect(p,10,35,284,1,colors.rule)
+        rect(p,10,274,284,1,colors.rule)
     end
     header(panel,"QUEST FINDER")
     header(detail,"QUEST")
@@ -920,7 +925,7 @@ do
         target.row({title=v.title,value=v.status,valueColor=color(v),accent=color(v),
             sub=note or L.finderMeta(a,v),action=result,step=v.id})
     end
-    rect(panel,10,41,252,25,.08,.14,.17)
+    rect(panel,10,41,252,25,colors.row)
     searchInput=CreateFrame("EditBox",nil,panel)
     searchInput:SetPoint("TOPLEFT",panel,"TOPLEFT",16,-41)
     searchInput:SetSize(239,25)
@@ -939,7 +944,7 @@ do
         local b=button(panel,10+(i-1)*57,72,53,key,function()
             scope=key filtering=false part=1 run(true)
         end)
-        b.bar=rect(b,0,21,53,2,.81,.56,.22)
+        b.bar=rect(b,0,21,53,2,colors.edge)
         b.bar:SetDrawLayer("BORDER")
         scopes[key]=b
     end
@@ -1173,8 +1178,8 @@ do
     local list=panelList(panel,39,234)
     local tab,selected,batch="leveling",nil,1
     local title=line(panel,69,7,128,23,gold,"GameFontNormal")
-    rect(panel,10,35,284,1,.19,.28,.31)
-    rect(panel,10,276,284,1,.19,.28,.31)
+    rect(panel,10,35,284,1,colors.rule)
+    rect(panel,10,276,284,1,colors.rule)
     local function canBatch()
         local line=tab=="professions" and selected and L.skills(state)[selected[1]]
         return line and line.rank<300 and selected[3]~="Gather" and selected[1]~=356 and selected[1]~=633
@@ -1286,10 +1291,10 @@ do
         list.row({title=status,sub=("%d held · %d pickups · %d blocked · %d done"):format(p.held,p.pickups,p.blocked,p.done),
             accent=p.ready and green or gold,help="Based on Questie's indexed quests. Check group, keys, attunements and entrance access separately."})
         if selected[4] and selected[4]~=a.side then
-            list.row({title="Check faction access",sub="This entrance is in an opposing city.",accent=gold})
+            list.row({title="Check faction access",sub="This entrance is in an opposing city.",accent=warning})
         elseif p.entrance then travelRow("Dungeon entrance",p.entrance,"Pin")
         else list.row({title="Entrance location unavailable",accent=muted}) end
-        if state.full then list.row({title="Free a quest slot before pickups",accent=gold}) end
+        if state.full then list.row({title="Free a quest slot before pickups",accent=warning}) end
         for _,r in ipairs(p.quests) do
             local q,spot,parent=r.quest,r.spot,r.parent
             local text=parent and ("First · "..parent.title.." · "..parent.status) or q.note or r.reason
@@ -1366,7 +1371,7 @@ do
     end
     renderGuides=function(reset)
         if not state or fighting or InCombatLockdown() then return end
-        for id,b in pairs(tabs) do b.label:SetTextColor(unpack(tab==id and gold or teal)) end
+        for id,b in pairs(tabs) do theme.text(b.label,tab==id and gold or teal) end
         title:SetText(({leveling="LEVELING",professions="PROFESSIONS",dungeons="DUNGEONS"})[tab])
         if tab=="leveling" then levels()
         elseif tab=="dungeons" then dungeons()
@@ -1385,7 +1390,7 @@ do
     local nextZones=button(routes,214,280,80,"Next zones",function() open("next") end)
     tooltip(nextZones,"Smart progression","Compare your route with solo pickups and likely follow-ups by estimated quest XP per hour.")
     local list=panelList(routes,62,211)
-    rect(routes,10,276,284,1,.19,.28,.31)
+    rect(routes,10,276,284,1,colors.rule)
     renderRoute=function(reset)
         if not steps then return end
         local totals=steps.summary
@@ -1433,7 +1438,7 @@ do
             if v.quest.expires then place=timerText(v).."\n"..place end
             local color=i==1 and teal or v.kind=="turn" and gold or white
             local action=v.forecast and "Preview · Click to lock the next objective." or "Click to lock this step."
-            list.row({number=tostring(i),title=text,color=color,accent=i==1 and teal or v.kind=="turn" and gold or {.19,.28,.31},
+            list.row({number=tostring(i),title=text,color=color,accent=i==1 and teal or v.kind=="turn" and gold or colors.rule,
                 sub=place..(travel and (" · "..travel) or ""),value=v.eta and duration(v.eta),
                 action=focusStep,step=v,tipTitle=v.title,help=stepHelp(v).."\n"..action})
         end
@@ -1446,7 +1451,7 @@ do
     panelHeader(panel,"NEXT")
 
     local list=panelList(panel,39,235)
-    rect(panel,10,276,284,1,.19,.28,.31)
+    rect(panel,10,276,284,1,colors.rule)
     line(panel,10,280,284,22,muted):SetText("Quest XP estimates · Click a zone to pin")
     local function rate(n) return ("~%d XP/h"):format(math.floor(n+.5)) end
     local function pinZone(v)
@@ -1502,10 +1507,10 @@ do
     tooltip(units,"Distance units","Switch between yards and metres. Metric distances use kilometres from 1 km. Saved per character.")
     local xp=line(info,10,40,182,18,muted)
     local spec=right(info,194,40,100,18,teal)
-    rect(info,10,61,284,2,.15,.22,.24)
-    local bar=rect(info,10,61,1,2,.23,.78,.67)
+    rect(info,10,61,284,2,colors.rule)
+    local bar=rect(info,10,61,1,2,colors.progress)
     local list=panelList(info,67,175)
-    rect(info,10,246,284,1,.19,.28,.31)
+    rect(info,10,246,284,1,colors.rule)
     local lock=button(info,10,253,65,"Lock",function()
         if first then
             L.db.chainGoal=nil
@@ -1552,7 +1557,7 @@ do
             local place=v.pin and L.location({pin=v.pin}) or "No verified marker"
             list.row({title=text,value=bearing(v),sub=(short and amount.." · " or "")..place,help=stepHelp(v),tipTitle=v.title})
             if q.expires then
-                list.row({title=timerText(v),sub=v.slack and "Estimated through hand-in" or "Delivery time unknown",accent=gold})
+                list.row({title=timerText(v),sub=v.slack and "Estimated through hand-in" or "Delivery time unknown",accent=v.slack and v.slack<0 and danger or warning})
             end
             if v.kind~="accept" then
                 list.section("REWARD",xpText(q))
@@ -1604,7 +1609,7 @@ do
             "Nearest known class trainer. The selection can vary. Pinning pauses quest directions until you visit or clear the pin."
     end)
     local list=panelList(assist,123,150)
-    rect(assist,10,276,284,1,.19,.28,.31)
+    rect(assist,10,276,284,1,colors.rule)
     local kind,filter,part="class","now",1
     local kinds,filters={},{}
     local names={class="class trainer",weapon="weapon master",profession="profession trainer",pet="pet trainer"}
@@ -1626,7 +1631,7 @@ do
             local b=button(assist,10+(i-1)*72,y,68,spec[2],function()
                 if isKind then selectPage(key,"now") else selectPage(kind,key) end
             end)
-            b.indicator=rect(b,0,21,68,2,.81,.56,.22)
+            b.indicator=rect(b,0,21,68,2,colors.edge)
             b.indicator:SetDrawLayer("BORDER")
             buttons[key]=b
         end
@@ -1815,13 +1820,15 @@ end
 
 local function appearance()
     frame:SetScale((L.db.scale or 100)/100)
-    bg:SetColorTexture(.034,.059,.084,(L.db.opacity or 95)/100)
+    local c=colors.background
+    bg:SetColorTexture(c[1],c[2],c[3],(L.db.opacity or 95)/100)
     anchor()
 end
 do
     button(settings,10,7,52,"< Back",goBack)
-    line(settings,70,8,145,21,gold,"GameFontNormal"):SetText("SETTINGS")
-    rect(settings,10,35,284,1,.19,.28,.31)
+    line(settings,70,8,117,21,gold,"GameFontNormal"):SetText("SETTINGS")
+    button(settings,191,7,103,"Appearance",function() open("appearance") end)
+    rect(settings,10,35,284,1,colors.rule)
     line(settings,10,40,284,18,gold):SetText("DISPLAY")
     local function setting(y,name,key,default,lo,hi)
         local text=line(settings,10,y,168,23,muted)
@@ -1859,7 +1866,7 @@ do
     end)
     tooltip(forget,"Forget samples","Click twice within five seconds to erase this character's fight times, loot checks, return estimates, detours and gear votes. Manual weights stay fixed.")
     local samples=line(settings,10,236,284,20,muted)
-    rect(settings,10,267,284,1,.19,.28,.31)
+    rect(settings,10,267,284,1,colors.rule)
     local auto=button(settings,10,277,139,"",function() setNavigation(not L.db.autoPin) end)
     tooltip(auto,"Auto navigation","Pause or resume automatic quest waypoints. Manual pins keep priority.")
     button(settings,155,277,139,"Navigation",function() open("navigation") end)
@@ -1873,23 +1880,126 @@ do
 end
 
 do
+    local panel=page("appearance",304,310)
+    local choices,swatches={},{}
+    local function apply()
+        theme.apply(L.db)
+        appearance()
+        renderAppearance()
+    end
+    button(panel,10,7,52,"< Back",goBack)
+    line(panel,70,8,134,21,gold,"GameFontNormal"):SetText("APPEARANCE")
+    local reset=button(panel,211,7,83,"Defaults",function()
+        L.db.theme,L.db.opacity,L.db.matchArrow=nil,nil,nil
+        apply()
+    end)
+    tooltip(reset,"Restore appearance","Return to Lantern, 95% opacity and your manual arrow color. Keep saved custom colors.")
+    rect(panel,10,35,284,1,colors.rule)
+    line(panel,10,39,132,18,gold):SetText("THEME")
+    local current=right(panel,144,39,150,18,teal)
+    for i,name in ipairs(theme.names) do
+        local key=name
+        local x,y=10+(i-1)%4*72,61+math.floor((i-1)/4)*31
+        local b=button(panel,x,y,68,key,function()
+            if key=="Custom" and not L.db.customColors then L.db.customColors=theme.copy(L.db) end
+            L.db.theme=key
+            apply()
+        end)
+        b.heading=rect(b,0,22,34,3,gold)
+        b.accent=rect(b,34,22,34,3,teal)
+        b.check=rect(b,0,0,68,2,colors.edge)
+        for _,t in ipairs({b.heading,b.accent,b.check}) do t:SetDrawLayer("BORDER") end
+        choices[key]=b
+    end
+    line(panel,10,123,284,18,gold):SetText("CUSTOM COLORS")
+    -- Work on a copy. Cancel restores both the previous selection and
+    -- its saved Custom slot, even after multiple live swatch updates.
+    local function pick(role)
+        local picker=ColorPickerFrame
+        if not picker or not picker.SetupColorPickerAndShow then
+            print("Lantern · The game color picker is unavailable.") return
+        end
+        if picker:IsShown() then return end
+        local db=L.db
+        local old,custom=db.theme,db.customColors
+        local draft=theme.copy(db)
+        local c=draft[role]
+        local function changed()
+            local r,g,b=picker:GetColorRGB()
+            if not (r and g and b) then return end
+            local prior=draft[role]
+            if prior[1]==r and prior[2]==g and prior[3]==b then return end
+            draft[role]={r,g,b}
+            db.theme,db.customColors="Custom",draft
+            apply()
+        end
+        picker:SetupColorPickerAndShow({
+            r=c[1],g=c[2],b=c[3],hasOpacity=false,swatchFunc=changed,
+            cancelFunc=function()
+                db.theme,db.customColors=old,custom
+                apply()
+            end,
+        })
+    end
+    for i,item in ipairs({{"background","Background"},{"heading","Headings"},{"button","Buttons"},{"accent","Accent"}}) do
+        local role,name=unpack(item)
+        local b=button(panel,10+(i-1)%2*145,145+math.floor((i-1)/2)*28,139,name,function() pick(role) end)
+        b.label:SetWidth(112)
+        swatches[role]=rect(b,116,5,14,13,colors[role])
+        swatches[role]:SetDrawLayer("BORDER")
+        tooltip(b,name,"Edit this color to save the current palette as Custom. Cancel in the picker to undo.")
+    end
+    local opacity=line(panel,10,204,165,23,white)
+    for i,delta in ipairs({-5,5}) do
+        local amount=delta
+        button(panel,185+(i-1)*57,204,51,i==1 and "-" or "+",function()
+            L.db.opacity=math.max(40,math.min(100,(L.db.opacity or 95)+amount))
+            appearance()
+            renderAppearance()
+        end)
+    end
+    local match=button(panel,10,233,284,"",function()
+        L.db.matchArrow=not L.db.matchArrow
+        renderAppearance()
+    end)
+    tooltip(match,"Match native arrow","Use this theme's accent for the Lantern Native arrow and distance. Other navigation add-ons keep their colors.")
+    label(panel,10,262,284,42,"GameFontHighlightSmall",muted):SetText(
+        "Changes preview and save for this character. Colors adjust for readable contrast.")
+    renderAppearance=function()
+        current:SetText(theme.name(L.db))
+        for name,b in pairs(choices) do
+            local sample=theme.copy(L.db,name)
+            theme.fill(b.heading,sample.heading)
+            theme.fill(b.accent,sample.accent)
+            b.check:SetShown(theme.name(L.db)==name)
+        end
+        local raw=theme.copy(L.db)
+        for role,t in pairs(swatches) do theme.fill(t,raw[role]) end
+        opacity:SetText("Opacity · "..(L.db.opacity or 95).."%")
+        match.label:SetText("Match native arrow · "..(L.db.matchArrow and "On" or "Off"))
+    end
+end
+
+do
     back(navPanel,"NAVIGATION")
-    rect(navPanel,10,35,284,1,.19,.28,.31)
+    rect(navPanel,10,35,284,1,colors.rule)
     local choices={}
     for i,entry in ipairs(L.navChoices) do
         local key,title=unpack(entry)
         local b=button(navPanel,10+((i-1)%2)*145,42+math.floor((i-1)/2)*27,139,title,function() selectNav(key) end)
-        b.bar=rect(b,0,21,139,2,.81,.56,.22)
+        b.bar=rect(b,0,21,139,2,colors.edge)
         b.bar:SetDrawLayer("BORDER")
         choices[key]=b
     end
     local status=label(navPanel,10,122,284,42,"GameFontHighlightSmall",muted)
-    rect(navPanel,10,168,284,1,.19,.28,.31)
+    rect(navPanel,10,168,284,1,colors.rule)
     line(navPanel,10,172,140,21,gold):SetText("NATIVE ARROW")
     local color=button(navPanel,155,172,139,"",function()
-        L.db.navColor=(L.db.navColor or 1)%#L.navColors+1
+        if L.db.matchArrow then L.db.matchArrow=false
+        else L.db.navColor=(L.db.navColor or 1)%#L.navColors+1 end
         renderNav()
     end)
+    tooltip(color,"Native arrow color","Click to switch from the theme to your manual color or cycle manual colors. Link it under Settings > Appearance.")
     local function stepper(y,text,key,lo,hi)
         local f=line(navPanel,10,y,135,23,white)
         local function change(n)
@@ -1921,7 +2031,7 @@ do
         local prefix=key=="auto" and "Auto · " or ""
         status:SetText(L.navNotice() or prefix..(description[provider] or ""))
         size() opacity()
-        color.label:SetText("Color · "..L.navColors[L.db.navColor or 1][1])
+        color.label:SetText("Color · "..(L.db.matchArrow and "Theme" or (L.navColors[L.db.navColor] or L.navColors[1])[1]))
         auto.label:SetText(L.db.autoPin and "Pause auto" or "Resume auto")
         L.navPreview(provider=="native" and not fighting and not InCombatLockdown())
     end
@@ -1951,7 +2061,7 @@ back(chat,"ASK AI")
 local chatBody=CreateFrame("Frame",nil,chat)
 chatBody:SetPoint("TOPLEFT",chat,"TOPLEFT",0,-34)
 chatBody:SetSize(350,221)
-rect(chatBody,14,0,322,1,.25,.30,.31)
+rect(chatBody,14,0,322,1,colors.rule)
 local caption=label(chatBody,14,6,323,18,"GameFontNormalSmall",gold)
 caption:SetText("ASK ABOUT THIS STEP")
 local scroll=CreateFrame("ScrollFrame",nil,chatBody)
@@ -1974,7 +2084,7 @@ function L.reply(text)
     scroll:SetVerticalScroll(0)
 end
 L.reply("Open Forever Lantern on your computer and choose Continue with ChatGPT. Use /lantern test to check the link offline. Send shares your question, level, class, zone and up to three steps.")
-rect(chatBody,14,142,322,28,.087,.13,.16)
+rect(chatBody,14,142,322,28,colors.row)
 edit=CreateFrame("EditBox",nil,chatBody)
 edit:SetPoint("TOPLEFT",chatBody,"TOPLEFT",20,-142)
 edit:SetSize(310,28)
@@ -2127,6 +2237,7 @@ frame:SetScript("OnEvent",function(_,event,...)
             if marked and marked.kind=="trainer" and kind=="class" then clearWaypoint() end
             queue()
         end)
+        theme.apply(d)
         appearance()
         if d.position and d.position[1]~="TOPLEFT" then remember() end
         layout()
@@ -2182,6 +2293,8 @@ SlashCmdList.FOREVERLANTERN=function(text)
     if text=="reset" then
         clearWaypoint()
         L.db.position=nil L.db.scale=nil L.db.opacity=nil L.db.combatMini=nil
+        L.db.theme,L.db.matchArrow=nil,nil
+        theme.apply(L.db)
         appearance() compact()
         L.db.chainGoal=nil L.db.later={} L.db.focus=nil chosen=nil
     end
@@ -2218,6 +2331,7 @@ SlashCmdList.FOREVERLANTERN=function(text)
     elseif text=="training" or text=="assist" or text=="trainer" then
         openTraining()
     elseif text=="settings" or text=="learning" then open("settings")
+    elseif text=="theme" or text=="appearance" then open("appearance")
     elseif text=="menu" then open("menu")
     elseif text=="search" or text:match("^search%s") then showFinder(text:sub(7):match("^%s*(.*)"))
     elseif text=="chain" then
@@ -2242,6 +2356,7 @@ SlashCmdList.FOREVERLANTERN=function(text)
         print("/lantern spec shows your weights profile. /lantern spec 1, 2, 3 or auto changes it.")
         print("/lantern units metric or /lantern units yards changes the distance display.")
         print("/lantern training for skills and shopping lists. /lantern settings for display, route stability and learning.")
+        print("/lantern theme for colors and opacity.")
         print("/lantern nav for direction arrows, positioning and provider settings.")
         print("/lantern show, reset or stats. Use /lantern menu for all panels.")
     elseif text=="test" then ask("LANTERN_PING",true)
