@@ -98,6 +98,15 @@ func TestInstall(t *testing.T) {
 	if e = install(game); e != nil {
 		t.Fatal(e)
 	}
+	for _, name := range []string{"ForeverLantern", slotName(1), slotName(slots)} {
+		toc, err := os.ReadFile(filepath.Join(dir, name, name+".toc"))
+		if err != nil || !strings.HasPrefix(string(toc), "## Interface: 16001, 16002\n") {
+			t.Fatalf("missing Forever interface versions in %s", name)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ForeverLantern", "Theme.lua")); err != nil {
+		t.Fatal(err)
+	}
 	if !installed(game) {
 		t.Fatal("not recognized")
 	}

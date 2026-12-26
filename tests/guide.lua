@@ -103,6 +103,7 @@ end
 function methods:SetTexture(t) self.texture=t self.parent.icon=self end
 function methods:SetDesaturated(v) self.desat=v end
 function methods:SetText(t)self.text=t end
+function methods:SetTextColor(r,g,b)self.tint={r,g,b} end
 function methods:SetWordWrap(wrap)self.wrap=wrap end
 function methods:SetJustifyH(side)self.align=side end
 function methods:CreateLine()return obj(self) end
@@ -113,7 +114,13 @@ function methods:CreateTexture(_,layer)
  return t
 end
 function methods:SetColorTexture(r,g,b)self.rgb=string.char(b*255,g*255,r*255,0)end
-function methods:SetFrameStrata(s) if s=="TOOLTIP" then canvas=self end end
+function methods:SetFrameStrata(s)
+    self.strata=s
+    if s=="TOOLTIP" then canvas=self end
+end
+function methods:GetFrameStrata()
+    return rawget(self,"strata") or (rawget(self,"parent") and self.parent:GetFrameStrata()) or "MEDIUM"
+end
 function CreateFrame(kind,name,p)
  local f=obj(p)
  if kind=="EditBox" and not searchBox then
@@ -134,7 +141,7 @@ C_Timer={After=function(t,f)f()end,NewTicker=function(t,f) if t==.2 then schedul
 local initial
 TomTom={AddWaypoint=function(_,map,x) initial=x return {} end,
     RemoveWaypoint=function() initial=nil end}
-load("Navigation") load("Finder") load("Window")
+load("Theme") load("Navigation") load("Finder") load("Window")
 display.scripts.OnEvent(display,"PLAYER_LOGIN")
 assert(initial==.504,"first login should navigate without a click")
 
@@ -686,11 +693,24 @@ do
     command("compact")
     print("PASS · auto navigation, arrival and departure, manual hold, combat, pause, hand-in and other owners")
 end
+-- A HUD label can otherwise be drawn above the menu background and
+-- beneath its buttons. Exercise the background, header and mode popup.
+assert(display:GetFrameStrata()=="MEDIUM")
+click("Menu")
+assert(display:GetFrameStrata()=="DIALOG","menu background shares the HUD layer")
+assert(findLabel("CHARACTER")[1].parent:GetFrameStrata()=="DIALOG")
+click("Home")
+assert(display:GetFrameStrata()=="MEDIUM")
 click("Fastest")
+assert(findLabel("Balanced")[1].parent:GetFrameStrata()=="DIALOG")
 click("Balanced")
 assert(L.db.mode=="Balanced")
 click("Route")
 size(304,341)
+assert(display:GetFrameStrata()=="DIALOG")
+click("Balanced")
+assert(findLabel("Fastest")[1].parent:GetFrameStrata()=="FULLSCREEN_DIALOG")
+click("Balanced")
 assert(#findLabel("The Cult of the Damned")==1 and #findLabel("900 XP")==2) -- total and one delivery
 assert(#findLabel("3 stops · 1 hand-in · 900 XP")==1)
 assert(#findLabel("Dark Neophyte")==1 and #findLabel("Then turn in")==1)
@@ -718,14 +738,18 @@ assert(#findLabel("The Cult of the Damned")==1 and #findLabel("Another quest")==
 InCombatLockdown=val(true)
 display.scripts.OnEvent(display,"PLAYER_REGEN_DISABLED")
 size(205,30)
+assert(display:GetFrameStrata()=="MEDIUM")
 C_QuestLog.GetQuestObjectives=val({{numRequired=8,numFulfilled=3}})
 display.scripts.OnEvent(display,"QUEST_LOG_UPDATE")
 assert(#findLabel("3/8")==1)
 InCombatLockdown=val(false)
 display.scripts.OnEvent(display,"PLAYER_REGEN_ENABLED")
 size(304,341)
+assert(display:GetFrameStrata()=="DIALOG")
 click("Then turn in")
 size(250,108)
+assert(display:GetFrameStrata()=="MEDIUM")
+print("PASS · foreground menus and mode popup, combat and compact layer restoration")
 assert(L.db.focus=="11/do/1")
 click("Menu")
 click("Details")
@@ -821,6 +845,69 @@ do
     periodic()
     assert(scroller.scroll==0 and #findLabel("Earth Shock")==0)
     print("PASS · trainer groups, live icons and currency, aligned prices, long spell rows, scrolling and recycled frames")
+end
+do
+    local oldOpacity,oldScale,oldAuto=L.db.opacity,L.db.scale,L.db.autoPin
+    local function same(t,c)
+        for i=1,3 do assert(math.abs(t[i]-c[i])<.00001) end
+    end
+    click("Settings")
+    click("Appearance")
+    size(304,341)
+    local header=assert(findLabel("APPEARANCE")[1])
+    local home=assert(findLabel("Home")[1])
+    local original=home.parent.fill.rgb
+    for _,name in ipairs(L.theme.names) do
+        if name~="Custom" then
+            click(name)
+            assert(L.db.theme==name)
+            same(header.tint,L.theme.colors.heading)
+            same(home.tint,L.theme.colors.accent)
+            assert(#findLabel(name)==2)
+        end
+    end
+    click("Emerald")
+    assert(original~=home.parent.fill.rgb)
+    local green=L.theme.copy(L.db)
+    same(header.tint,green.heading)
+    local picker
+    ColorPickerFrame={IsShown=val(false),SetupColorPickerAndShow=function(_,options) picker=options end,
+        GetColorRGB=function() return .93,.78,.99 end}
+    click("Headings")
+    picker.swatchFunc()
+    assert(L.db.theme=="Custom" and L.db.customColors)
+    same(header.tint,{.93,.78,.99})
+    picker.cancelFunc()
+    assert(L.db.theme=="Emerald" and not L.db.customColors)
+    same(header.tint,green.heading)
+    click("Accent")
+    picker.swatchFunc()
+    same(home.tint,{.93,.78,.99})
+    local saved=L.db.customColors
+    click("Frost")
+    click("Buttons")
+    picker.swatchFunc()
+    picker.cancelFunc()
+    assert(L.db.theme=="Frost" and L.db.customColors==saved)
+    click("Custom")
+    same(home.tint,{.93,.78,.99})
+    ColorPickerFrame=nil
+    click("Match native arrow")
+    click("-")
+    assert(L.db.matchArrow and L.db.opacity==(oldOpacity or 95)-5)
+    click("< Back")
+    click("< Back")
+    assert(#findLabel("TRAINING")==1)
+    click("Home")
+    same(findLabel("Menu")[1].tint,{.93,.78,.99})
+    command("theme")
+    click("Defaults")
+    assert(not L.db.matchArrow and not L.db.theme and not L.db.opacity)
+    assert(saved==L.db.customColors and home.parent.fill.rgb==original)
+    assert(L.db.autoPin==oldAuto and L.db.scale==oldScale)
+    L.db.customColors=nil L.db.opacity=oldOpacity
+    command("training")
+    print("PASS · presets, live window colors, picker cancel, custom recall, opacity and theme reset")
 end
 click("Settings")
 local oldAuto=L.db.autoPin
@@ -1014,6 +1101,12 @@ do
     size(304,341)
     click("Lantern Native")
     assert(L.db.navigator=="native" and #findLabel("Drag to position")==1)
+    command("appearance")
+    click("Match native arrow")
+    click("< Back")
+    assert(#findLabel("Color · Theme")==1)
+    click("Color · Theme")
+    assert(not L.db.matchArrow)
     click("Color · Gold")
     click("+",1)
     click("-",2)

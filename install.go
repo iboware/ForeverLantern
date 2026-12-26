@@ -85,7 +85,7 @@ func install(dir string) error {
 		if e = r.MkdirAll(d, 0700); e != nil {
 			return e
 		}
-		toc := fmt.Sprintf("## Interface: 16001\n## Title: Lantern · Reply %03d\n## Author: Forever Lantern contributors\n## Dependencies: ForeverLantern\n## LoadOnDemand: 1\n## Group: ForeverLantern\n## Category: Forever Lantern\nReply.lua\n", i)
+		toc := fmt.Sprintf("## Interface: 16001, 16002\n## Title: Lantern · Reply %03d\n## Author: Forever Lantern contributors\n## Dependencies: ForeverLantern\n## LoadOnDemand: 1\n## Group: ForeverLantern\n## Category: Forever Lantern\nReply.lua\n", i)
 		if e = replace(r, d+"/"+d+".toc", []byte(toc)); e != nil {
 			return e
 		}

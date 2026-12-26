@@ -1,8 +1,8 @@
-## Interface: 16001
+## Interface: 16001, 16002
 ## Title: Forever Lantern
 ## Notes: A personal next step, built from your quests and nearby objectives. Type /lantern.
 ## Author: Forever Lantern contributors
-## Version: 0.11.1
+## Version: 0.12.0
 ## SavedVariablesPerCharacter: ForeverLanternProgress
 ## OptionalDeps: Questie, TomTom, ShortestPathForever, DaylightSPF
 ## IconTexture: Interface\Icons\INV_Misc_Lantern_01
@@ -14,6 +14,7 @@ Learning.lua
 Route.lua
 Guide.lua
 World.lua
+Theme.lua
 Navigation.lua
 Progression.lua
 Trainer.lua

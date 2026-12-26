@@ -43,6 +43,15 @@ The native distance measures straight-line range to the goal. **Next** shows ran
 - Open **Settings** from Menu, Route, Details or Training, or type `/lantern settings`. **Back** returns to the previous panel. Adjust **Scale** and **Background** here. **Combat mini** reduces the guide to a single line during combat and restores the previous view afterwards. These settings are saved per character. `/lantern reset` restores the default layout, removes the lock and clears deferrals.
 - `/lantern stats` reports recorded turn-ins, quest XP and the last ten hand-ins. History begins at installation and is saved by WoW per character on logout or UI reload. There is no account-wide or Windows/Linux sync.
 
+## Appearance
+
+Open **Settings → Appearance** or type `/lantern theme`. Choose **Lantern**, **Emerald**, **Frost**, **Horde**, **Alliance**, **Arcane** or **Minimal**. Changes appear immediately and save for this character. The compact card keeps its existing size.
+
+- Click **Background**, **Headings**, **Buttons** or **Accent** to edit the current theme with the game color picker. Confirming saves it as **Custom**, replacing your previous custom palette. Cancel restores your previous selection. Switching presets keeps your saved **Custom** palette.
+- Lantern adjusts very bright surfaces and dim text to keep labels readable. The swatches retain your original colors. Use **Opacity** to change the panel background from 40% to 100%.
+- **Match native arrow** applies the accent to the Lantern Native arrow and distance. It leaves Daylight, SPF and TomTom alone. Turn it off or click **Color · Theme** in Navigation to return to your manual color.
+- **Defaults** restores Lantern, 95% opacity and manual arrow color. It keeps your custom palette, route, position and scale.
+
 ## Quest Finder
 
 Open the spyglass on the compact card, **Menu → Quest Finder** or `/lantern search`. The initial list combines your quest log and saved quests. Type a partial name or an exact quest ID. For example, try `/lantern search A New Plague`. Press Enter to open a single match. With Questie enabled the search includes its catalog for your character. In its absence you can search your log and see saved titles.

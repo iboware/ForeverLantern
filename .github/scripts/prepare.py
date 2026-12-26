@@ -22,7 +22,7 @@ def git(*args):
 def main():
     toc = TOC.read_text()
     current = re.search(r"^## Version: (\S+)$", toc, re.M)[1]
-    if "## Interface: 16001" not in toc.splitlines():
+    if "## Interface: 16001, 16002" not in toc.splitlines():
         raise SystemExit("Update the WoW Forever game version mapping before releasing.")
     tag = os.environ.get("RELEASE_TAG") or "v" + current
     version, channel = release_info(tag)

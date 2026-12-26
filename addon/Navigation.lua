@@ -256,7 +256,9 @@ local function create()
 end
 local function paint(r)
     if not canvas then create() end
-    local color=L.navColors[L.db.navColor or 1] or L.navColors[1]
+    local color=L.navColors[L.db.navColor] or L.navColors[1]
+    local red,green,blue=color[2],color[3],color[4]
+    if L.db.matchArrow then red,green,blue=unpack(L.theme.colors.accent) end
     local shape=shapes[r.arrived and 2 or 1]
     local angle=r.arrived and 0 or r.angle
     local c,s=math.cos(angle),math.sin(angle)
@@ -266,12 +268,12 @@ local function paint(r)
         line:SetShown(p~=nil)
         if p then
             if i<=5 then line:SetColorTexture(.025,.034,.05,.92)
-            else line:SetColorTexture(color[2],color[3],color[4],1) end
+            else line:SetColorTexture(red,green,blue,1) end
             line:SetStartPoint("TOP",canvas,rotate(p[1],p[2]))
             line:SetEndPoint("TOP",canvas,rotate(p[3],p[4]))
         end
     end
-    canvas.distance:SetTextColor(unpack(color,2))
+    canvas.distance:SetTextColor(red,green,blue)
     canvas.distance:SetText(r.range)
     -- Facing updates run frequently. Measure only when the objective changes.
     if canvas.lastText~=r.text then
