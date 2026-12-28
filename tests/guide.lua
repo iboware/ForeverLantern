@@ -23,7 +23,7 @@ db.later[v[1].key]=99;assert(plan()[1].id==1)
 s.quests[1].objectives[1].finished=true;assert(plan()[1].id==4)
 s.quests[1].ready=true;assert(#plan()==3)
 db.mode="Log only";assert(#plan()==2)
-db.mode="Explore";assert(#plan()==4)
+db.mode="Explore";assert(#plan()==3)
 s.full=true;assert(#plan()==2)
 s.quests[1]=nil;s.quests[2]=nil;assert(#plan()==0)
 L.progress(db,"QUEST_TURNED_IN",4,235,100)
@@ -57,6 +57,38 @@ local scanned=L.scan()
 local path=L.plan(scanned,db,nil,100)
 assert(scanned.linked and #path==2 and path[1].pin.name=="Wolf")
 assert(path[1].pin.npc==55 and path[1].pin.item==20)
+do
+    local getInfo=C_QuestLog.GetInfo
+    Questie=nil
+    C_QuestLog.GetQuestTagInfo=val({tagID=1})
+    assert(L.plan(L.scan(),db,nil,100).held[1].risk=="Elite")
+    C_QuestLog.GetQuestTagInfo=val({isElite=true})
+    assert(L.scan().quests[7].hard=="Elite")
+    C_QuestLog.GetQuestTagInfo=val({tagID=21})
+    assert(not L.scan().quests[7].hard)
+    C_QuestLog.GetQuestTagInfo=nil
+    C_QuestLog.GetInfo=function(i) if i==2 then return {questID=7,title="Alpha",level=-1,suggestedGroup=3} end end
+    Questie={API={isReady=true}}
+    modules.QuestieDB={QueryQuestSingle=function(_,k) if k=="questLevel" then return 22 end end}
+    local q=L.scan().quests[7]
+    assert(q.hard=="Group" and q.level==22)
+    C_QuestLog.GetInfo=getInfo
+    for rank=1,4 do
+        modules.QuestieDB.QueryNPCSingle=function(n,k) if n==55 and k=="rank" then return rank end end
+        local result=L.plan(L.scan(),db,nil,100)
+        if rank<4 then assert(result.held[1].risk=="Elite") else assert(not result.held) end
+    end
+    modules.QuestieDB.QueryQuestSingle=function(id,k)
+        if id==12 and k=="objectives" then return {{{55,1}}} end
+    end
+    modules.QuestieDB.QueryNPCSingle=val(2)
+    assert(L.scan().quests[12].hard=="Elite")
+    assert(#L.plan(L.scan(),db,nil,100)==0)
+    modules.QuestieDB.GetQuestTagInfo=val(81)
+    assert(L.scan().quests[7].hard=="Dungeon")
+    modules.QuestieDB=nil
+    print("PASS · log and Questie tags, level fallback, elite, rare elite, boss and ordinary rare")
+end
 ready=true;path=L.plan(L.scan(),db,nil,100)
 assert(path[1].kind=="turn" and path[1].pin.name=="Hunter")
 Questie=nil;assert(L.plan(L.scan(),db,nil,100)[1].kind=="turn")
@@ -290,7 +322,11 @@ do
     assert(initial==.68 and #findLabel("Turn in to Ranger")==1)
     held[21]=nil completed[21]=true
     display.scripts.OnEvent(display,"QUEST_REMOVED",21)
+    assert(not initial and #findLabel("Chain paused · High level")==1)
+    L.db.levelGap=2
+    periodic()
     assert(initial==.73 and #findLabel("Talk to The Chief")==1)
+    L.db.levelGap=nil
     click("Chain >")
     click("Stop following")
     assert(not initial and not L.db.chainGoal)
@@ -425,6 +461,30 @@ assert(L.db.position[1]=="TOPLEFT" and L.db.position[3]==114 and L.db.position[4
 assert(#findLabel("Kill Dark Enforcer")==1 and #findLabel("2/8 slain")==1)
 assert(#findLabel("900 XP")==0 and #findLabel("The Cult of the Damned")==1)
 do
+    TomTom={AddWaypoint=function(_,map,x) initial=x return {} end,RemoveWaypoint=function() initial=nil end}
+    command("settings")
+    click("Quest level · +1")
+    click("Quest level · +2")
+    assert(L.db.levelGap==0 and not initial)
+    command("compact")
+    assert(#findLabel("No solo steps in range")==1)
+    click("Route")
+    assert(#findLabel("SET ASIDE")==1 and #findLabel("High level · Lv 12")==2)
+    click("2/8 Dark Enforcer")
+    assert(L.db.focus=="11/do/1" and initial==.51 and #findLabel("High level · The Cult")==1)
+    L.db.focus=nil
+    command("settings")
+    click("Quest level · Mine")
+    command("compact")
+    assert(initial==.51)
+    quest.hard="Elite"
+    periodic()
+    assert(not initial and #findLabel("No solo steps in range")==1)
+    quest.hard=nil
+    periodic()
+    assert(initial==.51)
+    TomTom=nil
+    print("PASS · character level limit, held steps, lock, automatic marker cleanup and recovery")
     local originalTitle,originalObjective=quest.title,quest.objectives[1]
     quest.title="A Frightened Request"
     local objective="Investigate the disappearance of Edward Heartweaver in the Ruins of Lordaeron"

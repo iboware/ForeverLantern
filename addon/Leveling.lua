@@ -75,13 +75,13 @@ local function candidate(a,id,area)
     if s.quests[id] and not s.quests[id].offer then return end
     if ((L.db.later or {})[id.."/accept/0"] or 0)>a.now then return end
     local level=read(db.QueryQuestSingle,id,"questLevel")
-    if type(level)=="number" and level>0 and (level>s.level+2 or level<s.level-5) then return end
-    if not read(db.IsDoable,id) or read(db.IsDungeonQuest,id) or read(db.IsRaidQuest,id)
-        or read(db.IsGroupQuest,id) or read(db.IsPvPQuest,id) then return end
+    if type(level)=="number" and level>0 and (level>s.level+L.levelGap(L.db) or level<s.level-5) then return end
+    if not read(db.IsDoable,id) or read(db.IsPvPQuest,id) then return end
     local v=L.guideQuest(a,id,true)
-    if not v or v.status~="Pick up" or v.info.requiredSkill or v.info.IsRepeatable then return end
+    if not v or v.status~="Pick up" or L.groupRisk(db,id,v.info) or (s.quests[id] and s.quests[id].hard)
+        or v.info.requiredSkill or v.info.IsRepeatable then return end
     level=v.level
-    if not level or level<1 or level>s.level+2 or level<s.level-5 then return end
+    if not level or level<1 or level>s.level+L.levelGap(L.db) or level<s.level-5 then return end
     local spot=L.guideStarter(a,v)
     if not spot then return end
     local sec,route=L.travelCost(s,s,spot.pin)

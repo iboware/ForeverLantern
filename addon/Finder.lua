@@ -187,8 +187,10 @@ function L.finderStep(s,v,steps)
         if not spot then return nil,v.note or "No known pickup location" end
         local _,trip=L.travelCost(s,s,spot.pin)
         if trip and trip.blocked then return nil,"No route to this pickup" end
+        local q={id=v.id,offer=true,title=v.title,level=v.level,pins={spot.pin},
+            hard=(s.quests[v.id] and s.quests[v.id].hard) or L.groupRisk(L.atlas(s).db,v.id,v.info)}
         return {key=spot.key,kind="accept",id=v.id,title=v.title,level=v.level,dist=spot.dist,
-            pin=spot.pin,quest={id=v.id,offer=true,title=v.title,level=v.level,pins={spot.pin}},
+            pin=spot.pin,quest=q,risk=L.questRisk(q,s.level,L.db),
             detail="Talk to "..spot.pickup,label="Accept",why="Quest chain"}
     end
     if v.active and not v.logged.failed then
@@ -197,6 +199,13 @@ function L.finderStep(s,v,steps)
             if step.id==v.id and not step.forecast then
                 if step.pin and not step.unreachable then return step end
                 unplaced=step
+            end
+        end
+        -- A direct Finder selection can still navigate to a held step.
+        for _,step in ipairs(steps and steps.held or {}) do
+            if step.id==v.id then
+                if step.pin then return step end
+                unplaced=unplaced or step
             end
         end
         -- A chain pickup can temporarily occupy the entire itinerary.
@@ -238,10 +247,14 @@ function L.chainRoute(s,db,current,now,previous)
     if action and action.active then
         local steps=L.plan(s,db,current,now,previous,action.id)
         if steps[1] and steps[1].id==action.id and not steps[1].forecast then return steps end
+        for _,v in ipairs(steps.held or {}) do
+            if v.id==action.id then return {chainHint="Chain paused · "..v.risk,held=steps.held} end
+        end
         return {chainHint="Restore deferred steps"}
     end
     L.prepareTravel(s)
     local step,why=L.finderStep(s,action)
+    if step and step.risk then return {chainHint="Chain paused · "..step.risk} end
     if step and s.travel then L.requestTrip(s,s,step.pin,1) L.flushTravel(s) end
     if step and (db.later[step.key] or 0)<=now then return {step} end
     return {chainHint=why or (chain and chain.reason) or (step and "Pickup deferred") or "Waiting for quest data"}

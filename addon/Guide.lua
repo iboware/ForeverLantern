@@ -11,8 +11,24 @@ local function angle(a,b,w,h)
     local octant = math.floor(math.atan2(x, -y)*4/math.pi+.5)%8
     return ({"N","NE","E","SE","S","SW","W","NW"})[octant+1]
 end
+-- Apply the solo limit before any optimizer, timer or chain preference.
+function L.levelGap(db)
+    local gap=db and db.levelGap
+    return (gap==0 or gap==2) and gap or 1
+end
+function L.questRisk(q,level,db)
+    if q.hard then return type(q.hard)=="string" and q.hard or "Group" end
+    if q.level and level>0 and q.level>level+L.levelGap(db) then return "High level" end
+end
 function L.plan(s, db, current, now, previousPin, priorityId)
-    local steps, known = {}, {}
+    local steps, known, held = {}, {}, {}
+    local function finish(out)
+        if #held>0 then
+            table.sort(held,function(a,b) return a.key<b.key end)
+            out.held=held
+        end
+        return out
+    end
     -- Suggest a starter only for a genuinely empty log. A nonempty log may
     -- have no visible steps while loading, or after the player chose Later.
     local mode=db.mode
@@ -29,9 +45,8 @@ function L.plan(s, db, current, now, previousPin, priorityId)
         known[k] = true
         if db.later[k] and db.later[k]>now then return end
         local gap = (q.level or 0) - s.level
-        if kind=="accept" and (q.blocked or s.full or gap>3 or
-            (mode=="Solo" and (q.hard or gap>2)) or
-            routing) then return end
+        local risk=kind~="turn" and L.questRisk(q,s.level,db) or nil
+        if kind=="accept" and (q.blocked or s.full or routing or (risk and db.focus~=k)) then return end
         local best, range, bestCost
         for _,p in ipairs(not q.failed and q.pins or {}) do
             local eligible=not pickups or (s.x and s.y and p.map==s.map and (not p.starter or p.starter=="NPC"))
@@ -41,7 +56,11 @@ function L.plan(s, db, current, now, previousPin, priorityId)
                 if not routing and kind=="do" then cost=cost+7*L.huntWait(db,p,d/7) end
                 if not routing and db.steady~=false and current==k and previousPin and previousPin.map==p.map
                     and distance(previousPin,p,s.w,s.h)<3 then cost=d-42 end
-                if not bestCost or cost<bestCost then best,range,bestCost=p,d,cost end
+                -- Prefer a normal source even when an elite has a better drop rate.
+                if not best or (best.elite and not p.elite) or
+                    ((not best.elite)==(not p.elite) and cost<bestCost) then
+                    best,range,bestCost=p,d,cost
+                end
             end
         end
         if kind=="accept" and (not best or best.map~=s.map) then return end
@@ -56,7 +75,6 @@ function L.plan(s, db, current, now, previousPin, priorityId)
             if kind=="accept" then score=score+(mode=="Explore" and -60 or 140) end
             if obj and (obj.numFulfilled or 0)>0 then score=score-100 end
             if gap>1 then score=score+(gap-1)*300 end
-            if q.hard and mode=="Solo" then score=score+2800 end
             if kind=="accept" and q.level and q.level>0 and gap < -5 then score=score+800 end
         end
         if current==k and db.steady~=false then score=score-84 end
@@ -70,9 +88,13 @@ function L.plan(s, db, current, now, previousPin, priorityId)
         end
         local reason = kind=="turn" and "Ready to hand in" or kind=="accept" and "Available in this area" or
             obj and (obj.numFulfilled or 0)>0 and "Already underway" or "In your quest log"
-        if q.hard and kind~="turn" then reason="Group or dungeon quest" end
+        if kind=="do" and best and best.elite then risk="Elite" end
         local step={key=k,id=q.id,quest=q,index=i,objective=obj,title=q.title,kind=kind,label=label,detail=detail,
-            pin=best, wait=wait, score=score, dist=d, why=reason, level=q.level}
+            pin=best, wait=wait, score=score, dist=d, why=risk or reason, risk=risk, level=q.level}
+        if risk and db.focus~=k then
+            held[#held+1]=step
+            return
+        end
         if not routing and kind=="do" and best and best.item then
             local _,chance,_,drops=L.personal(db,best,14)
             if chance and chance>0 then
@@ -119,7 +141,7 @@ function L.plan(s, db, current, now, previousPin, priorityId)
             if current==b.key then return false end
             return a.key<b.key
         end)
-        return L.route(s,steps,db,now,current,previousPin)
+        return finish(L.route(s,steps,db,now,current,previousPin))
     end
     if pickups then
         -- Show one nearby NPC, without ranking unaccepted quests as XP payouts.
@@ -128,7 +150,7 @@ function L.plan(s, db, current, now, previousPin, priorityId)
             if v.key==db.focus then best=v break end
             if not best or v.score<best.score or (v.score==best.score and v.id<best.id) then best=v end
         end
-        return {best,pickups=true}
+        return finish({best,pickups=true})
     end
     for _,step in ipairs(steps) do
         if step.pin and step.pin.map==s.map then
@@ -166,7 +188,7 @@ function L.plan(s, db, current, now, previousPin, priorityId)
             steps[i],steps[best]=steps[best],steps[i]
         end
     end
-    return steps
+    return finish(steps)
 end
 
 function L.progress(db, event, id, xp, now)

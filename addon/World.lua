@@ -10,6 +10,51 @@ local function module(name)
         return safe(QuestieLoader.ImportModule,QuestieLoader,name)
     end
 end
+local function eliteNPC(db,npc)
+    local rank=safe(db.QueryNPCSingle,npc,"rank")
+    -- Elite, rare elite or boss. Rank 4 is a normal rare.
+    return rank==1 or rank==2 or rank==3
+end
+-- Log tags work even without map pins. Questie also carries tag corrections.
+local tags={[1]="Elite",[62]="Raid",[81]="Dungeon",[85]="Heroic",[88]="Raid",[89]="Raid"}
+function L.groupRisk(db,id,info)
+    local tag=safe(C_QuestLog and C_QuestLog.GetQuestTagInfo,id)
+    if type(tag)=="table" then
+        if tag.isElite then return "Elite" end
+        if tags[tag.tagID] then return tags[tag.tagID] end
+    end
+    if info and info.isElite then return "Elite" end
+    if db then
+        local code=safe(db.GetQuestTagInfo,id)
+        if tags[code] then return tags[code] end
+        -- In Questie these helpers all re-query the same tag.
+        if not db.GetQuestTagInfo then
+            if safe(db.IsGroupQuest,id) then return "Group" end
+            if safe(db.IsDungeonQuest,id) then return "Dungeon" end
+            if safe(db.IsRaidQuest,id) then return "Raid" end
+            if safe(db.IsHeroicQuest,id) then return "Heroic" end
+        end
+        -- A required kill can be known before any pins appear. Item drops
+        -- and shared kill credit have alternatives, so check those per pin.
+        if db.QueryNPCSingle then
+            local objectives=safe(db.QueryQuestSingle,id,"objectives")
+            local kills=type(objectives)=="table" and objectives[1]
+            if type(kills)=="table" then
+                for _,kill in ipairs(kills) do
+                    local npc=type(kill)=="table" and kill[1]
+                    if type(npc)=="number" and npc>0 and eliteNPC(db,npc) then return "Elite" end
+                end
+            end
+        end
+    end
+    if info and (tonumber(info.suggestedGroup) or 0)>1 then return "Group" end
+end
+local function questLevel(db,id,info)
+    local level=tonumber(info.level or info.questLevel)
+    if level and level>0 then return level end
+    local fallback=safe(db and db.QueryQuestSingle,id,"questLevel")
+    return tonumber(fallback)
+end
 -- Questie normally publishes the turn-in marker only once all objectives are
 -- done. Read the actual finisher separately for route previews. Never assume
 -- that the NPC who offered the quest is also the finisher.
@@ -55,7 +100,7 @@ L.questModule=module
 -- Questie rates are percentages, and a missing record is not a zero.
 local function sourceIDs(data)
     local objective=data.ObjectiveData
-    if not (objective and (objective.Type=="monster" or (objective.Type=="item" and type(objective.Id)=="number"))
+    if not (objective and (objective.Type=="monster" or objective.Type=="killcredit" or (objective.Type=="item" and type(objective.Id)=="number"))
         and type(data.ObjectiveTargetId)=="number" and data.ObjectiveTargetId>0) then return end
     local entry=objective.spawnList and objective.spawnList[data.AlreadySpawnedId or data.ObjectiveTargetId]
     if entry and (entry.Type=="object" or entry.IsObject or
@@ -78,6 +123,7 @@ local function loadPins(s)
     s.wx,s.wy,s.inst=safe(h.GetPlayerWorldPosition,h)
     local w,hgt=safe(h.GetZoneSize,h,s.map)
     if w and hgt and w>0 and hgt>0 then s.w,s.h=w,hgt end
+    local elite={}
     for icon,p in pins.EnumerateRegisteredWorldMapIcons() do
         local data=icon.data
         if data and type(data.Id)=="number" and not icon.hidden and p.x and p.y then
@@ -97,17 +143,20 @@ local function loadPins(s)
                         local info=data.QuestData or {}
                         local title=info.name or safe(Q.GetTitleForQuestID,id)
                         if title then
-                            q={id=id,title=title,level=tonumber(info.level),offer=true,pins={},
-                               hard=data.StarterInDungeon or (db and (safe(db.IsGroupQuest,id) or safe(db.IsDungeonQuest,id)))}
+                            q={id=id,title=title,level=questLevel(db,id,info),offer=true,pins={},
+                               hard=L.groupRisk(db,id,info)}
                             s.quests[id]=q
                         end
                     end
                     if q and (not pickup or q.offer) then
-                        if not q.offer and db and q.hard==nil then q.hard=safe(db.IsGroupQuest,id) or safe(db.IsDungeonQuest,id) or false end
+                        if pickup and data.StarterInDungeon then q.hard="Dungeon" end
                         local mi = map~=s.map and safe(C_Map.GetMapInfo,map)
                         local npc,item=sourceIDs(data)
+                        if kind=="do" and npc and db and elite[npc]==nil then
+                            elite[npc]=eliteNPC(db,npc)
+                        end
                         q.pins[#q.pins+1]={map=map,x=x,y=y,kind=kind,index=data.ObjectiveIndex,npc=npc,item=item,
-                            starter=data.StarterType,
+                            starter=data.StarterType,elite=kind=="do" and elite[npc] or nil,
                             chance=L.dropChance(db,data),wx=p.x,wy=p.y,inst=p.instanceID,name=data.Name,zone=mi and mi.name or s.zone}
                     end
                 end
@@ -133,6 +182,7 @@ function L.scan()
         local id,seconds=safe(function() return row.questID,row.questTimer end)
         if type(id)=="number" and type(seconds)=="number" and seconds>0 then timers[id]=seconds end
     end
+    local db=module("QuestieDB")
     local count,total=Q.GetNumQuestLogEntries()
     s.total=total or count
     local capacity=safe(Q.GetMaxNumQuestsCanAccept)
@@ -147,7 +197,8 @@ function L.scan()
             local timer=timers[id]
             if not Q.GetQuestTimers then timer=safe(GetQuestLogTimeLeft,i) end
             if type(timer)~="number" or timer<=0 or failed then timer=nil end
-            s.quests[id]={timer=timer,expires=timer and GetTime()+timer,id=id,title=v.title or ("Quest "..id),level=tonumber(v.level),pins={},
+            s.quests[id]={timer=timer,expires=timer and GetTime()+timer,id=id,title=v.title or ("Quest "..id),level=questLevel(db,id,v),pins={},
+                hard=L.groupRisk(db,id,v),
                 failed=failed,ready=not failed and ready, objectives=not failed and safe(Q.GetQuestObjectives,id) or {},
                 hint=failed and "Failed · check your log to restart" or nil}
         end

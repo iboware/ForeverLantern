@@ -295,6 +295,15 @@ local function syncNavigation(v,s,db)
     if marked and (stepEnded(marked,s,db) or L.navigationLost()) then clearWaypoint() end
     if marked and not marked.automatic then return end
     if not db.autoPin then clearWaypoint() return end
+    if marked and marked.kind=="accept" then
+        local offer=s.quests[marked.id]
+        if offer and L.questRisk(offer,s.level,db) then clearWaypoint() end
+    end
+    if marked and steps.held then
+        for _,step in ipairs(steps.held) do
+            if marked.key==step.key then clearWaypoint() break end
+        end
+    end
     if not v or not v.pin or v.unreachable then
         if db.chainGoal or (v and v.unreachable) or (not v and s.total==0 and s.linked) then clearWaypoint() end
         return
@@ -537,6 +546,7 @@ local function renderTrainingCount()
 end
 local function emptyGuide()
     if steps and steps.chainHint then return steps.chainHint,"Chain > to review" end
+    if steps and steps.held then return "No solo steps in range","Route > Next zones" end
     if next(L.db.later) then return "Steps deferred","Up to 10 min" end
     if state.total==0 then return "Pick up a quest","Find a yellow !" end
     return "No open steps","Try Solo or Explore"
@@ -588,7 +598,7 @@ local function renderCard()
         miniCount:SetText("Accept")
     elseif first then
         local text,amount,short=describe(first)
-        title:SetText(first.title)
+        title:SetText((first.risk and (first.risk.." · ") or "")..first.title)
         task:SetText(text)
         local locked=L.db.focus==first.key
         local rate=dropLabel(first,locked)
@@ -1137,7 +1147,8 @@ do
                 local source=pin and pin.name and (pin.name.." · ") or ""
                 info=source..rate.." · "..(info or "")
             end
-            rows.row({title=text,value=progress(step.objective),sub=info,accent=green})
+            if step.risk then info=step.risk.." · "..(info or "") end
+            rows.row({title=text,value=progress(step.objective),sub=info,accent=step.risk and gold or green})
         elseif why or chain.reason then rows.row({title=why or chain.reason,accent=gold}) end
         if v.active and not v.logged.ready then
             for i,o in ipairs(v.logged.objectives or {}) do
@@ -1417,7 +1428,7 @@ do
         end
         local previous
         for i,v in ipairs(steps) do
-            if v.id~=previous then list.section(v.title) end
+            if v.id~=previous then list.section(v.title,v.risk) end
             previous=v.id
             local text,_,short=describe(v)
             local p=v.pin
@@ -1441,6 +1452,16 @@ do
             list.row({number=tostring(i),title=text,color=color,accent=i==1 and teal or v.kind=="turn" and gold or colors.rule,
                 sub=place..(travel and (" · "..travel) or ""),value=v.eta and duration(v.eta),
                 action=focusStep,step=v,tipTitle=v.title,help=stepHelp(v).."\n"..action})
+        end
+        if steps.held then
+            list.section("SET ASIDE","Click to lock")
+            for _,v in ipairs(steps.held) do
+                local level=v.level and v.level>0 and (" · Lv "..v.level) or ""
+                local timer=v.quest.expires and (timerText(v).." · ") or ""
+                list.row({title=v.title,value=v.risk..level,valueColor=gold,accent=gold,
+                    sub=timer..v.detail,action=focusStep,step=v,tipTitle=v.title,
+                    help="Outside your solo route. Click to lock just this step."})
+            end
         end
         list.finish(reset)
     end
@@ -1854,7 +1875,12 @@ do
     local mini=switch(10,121,"combatMini","Combat mini","Reduce the card to one line in combat.")
     local units=button(settings,155,121,139,"",function() L.db.metric=not L.db.metric refresh() end)
     tooltip(units,"Distance units","Switch Lantern between yards and metric distances.")
-    line(settings,10,155,284,18,gold):SetText("GUIDANCE")
+    line(settings,10,155,139,18,gold):SetText("GUIDANCE")
+    local limit=button(settings,155,150,139,"",function()
+        L.db.levelGap=(L.levelGap(L.db)+1)%3
+        refresh()
+    end)
+    tooltip(limit,"Quest level limit","Cycle between your level, +1 and +2. Elite and group steps need a manual lock. Ready hand-ins stay on the route.")
     local reminder=switch(10,178,"reminders","Level alerts","Show a class training reminder when you level up.")
     local stable=switch(155,178,"steady","Steady route","Favor the current step through small route changes. Explicit locks always win.")
     local learning=switch(10,207,"learning","Learning","Learn from solo fights, loot, creature returns, detours and equipped quest choices. Pausing also stops using existing samples.")
@@ -1872,6 +1898,8 @@ do
     button(settings,155,277,139,"Navigation",function() open("navigation") end)
     renderSettings=function()
         auto.label:SetText("Auto navigation · "..(L.db.autoPin and "On" or "Off"))
+        local gap=L.levelGap(L.db)
+        limit.label:SetText("Quest level · "..(gap==0 and "Mine" or "+"..gap))
         showScale() showOpacity() mini() reminder() stable() learning()
         units.label:SetText(L.db.metric and "Units · m / km" or "Units · Yards")
         forget.label:SetText(confirmUntil>GetTime() and "Click to confirm" or "Forget samples")

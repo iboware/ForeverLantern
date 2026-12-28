@@ -36,7 +36,8 @@ end
 local function choices(s,v,db)
     local out={}
     for _,p in ipairs(v.quest.pins or {}) do
-        if p.kind==v.kind and (v.kind=="turn" or p.index==v.index or (not p.index and v.index==1)) then
+        if p.kind==v.kind and (not p.elite or (v.pin and v.pin.elite))
+            and (v.kind=="turn" or p.index==v.index or (not p.index and v.index==1)) then
             local d=yards(s,s,p)
             local sec,route=L.travelCost(s,s,p)
             if route and route.blocked then
