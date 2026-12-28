@@ -153,3 +153,46 @@ assert(q.loot==q.best.value+q.items[1].value and q.items[2].value==0)
 p=plan()
 assert(p[2].forecast and p[2].pin.name=="Marin" and p[2].pin.x==.74 and p[3].id==72)
 print("PASS · actual API shapes, predicted hand-in, XP fallback, usable options, ring slots and no double-counting")
+
+do
+    local function task(id,level,x,hard)
+        return {id=id,title="Quest "..id,level=level,hard=hard,xp=9999,loot=999,
+            objectives={{text="Defeat target",type="monster"}},pins={marker(x,"do",1)}}
+    end
+    local hero={level=16,map=2,x=.5,y=.5,w=1000,h=800,total=4,linked=true}
+    local cfg={later={}}
+    local safe,high,elite,group=task(1,17,.92),task(2,20,.501),task(3,12,.502,"Elite"),task(4,22,.503,true)
+    safe.xp,safe.loot=5,1
+    high.timer=12
+    hero.quests={safe,high,elite,group}
+    for _,mode in ipairs({"Fastest","XP","Items","Balanced","Log only","Explore","Solo"}) do
+        cfg.mode=mode
+        local path=L.plan(hero,cfg,"2/do/1",1,high.pins[1],3)
+        assert(#path==1 and path[1].id==1 and #path.held==3,mode)
+        assert(path.held[1].risk=="High level" and path.held[2].risk=="Elite" and path.held[3].risk=="Group")
+    end
+    cfg.mode="Fastest"
+    cfg.focus="3/do/1"
+    assert(L.plan(hero,cfg,nil,1)[1].risk=="Elite")
+    cfg.focus=nil
+    hero.quests={high,elite,group}
+    local path=L.plan(hero,cfg,nil,1)
+    assert(#path==0 and #path.held==3)
+    hero.level=19
+    assert(L.plan(hero,cfg,nil,1)[1].id==2)
+    hero.quests={turn(6,.51,50)}
+    hero.quests[1].level,hero.quests[1].hard=22,"Elite"
+    assert(L.plan(hero,cfg,nil,1)[1].kind=="turn")
+    local mob=marker(.501,"do",1)
+    mob.elite,mob.chance=true,100
+    safe.pins[1].chance=1
+    safe.pins[2]=mob
+    hero.quests={safe}
+    assert(L.plan(hero,cfg,nil,1)[1].pin==safe.pins[1])
+    mob.index=2
+    safe.objectives[2]={text="Boss"}
+    safe.pins[3]=marker(.51)
+    path=L.plan(hero,cfg,nil,1)
+    assert(#path==1 and path.held[1].index==2 and path.summary.turns==0)
+    print("PASS · solo limit across modes, timers, locks, level-up, mixed targets and hand-ins")
+end

@@ -16,10 +16,9 @@ local function active(id)
 end
 local function suitable(db,id,q,level)
     local target=tonumber(q.level or q.questLevel)
-    return target and target>0 and target<=level+2 and target>=level-6
+    return target and target>0 and target<=level+L.levelGap(L.db) and target>=level-6
         and (q.requiredLevel or 0)<=level and not q.isHidden
-        and not active(id) and not read(db.IsDungeonQuest,id)
-        and not read(db.IsGroupQuest,id) and not read(db.IsRaidQuest,id)
+        and not active(id) and not L.groupRisk(db,id,q)
 end
 local function contains(ids,id)
     for _,v in ipairs(ids or {}) do if v==id then return true end end

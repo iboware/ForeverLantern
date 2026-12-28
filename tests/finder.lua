@@ -129,6 +129,12 @@ for _,mode in ipairs({"Fastest","XP","Items","Balanced","Explore","Solo"}) do
     path=route({[20]=active(20,true)})
     assert(path[1].id==20 and path[1].kind=="turn")
 end
+local elite=active(20)
+elite.hard="Elite"
+local paused=route({[20]=elite})
+assert(not paused[1] and paused.chainHint=="Chain paused · Elite" and db.chainGoal==20)
+local manual=L.finderStep(state({[20]=elite}),{active=true,logged=elite,id=20},paused)
+assert(manual.risk=="Elite" and manual.pin)
 db.later["20/do/1"]=500
 assert(route({[20]=active(20)}).chainHint)
 done[20]=true
